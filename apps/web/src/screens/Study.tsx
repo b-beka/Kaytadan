@@ -1,0 +1,409 @@
+import { useEffect, useRef, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { buildQueue, formatInterval, preview, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
+import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
+import { plural, speak, useUi } from "../lib/ui";
+import { IconClose, IconEdit, IconHelp, IconSpeak, IconUndo } from "../components/Icons";
+
+const GRADES = [
+  { k: "again", n: "Снова", dir: "←" },
+  { k: "hard", n: "Трудно", dir: "↓" },
+  { k: "good", n: "Хорошо", dir: "→" },
+  { k: "easy", n: "Легко", dir: "↑" },
+] as const;
+const STATE_LABEL = { new: "Новое слово", learn: "Изучается", rev: "Повторение" } as const;
+const HINT_KEY = "kaytadan-hint";
+
+interface Props {
+  deck: Deck | undefined;
+  decks: Deck[];
+  onPickDeck: (id: string) => void;
+  onEdit: (card: Card) => void;
+  onAddWords: () => void;
+  onGoDecks: () => void;
+}
+
+export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }: Props) {
+  const { prefs, toast, haptic } = useUi();
+  const [now, setNow] = useState(() => Date.now());
+  const [undos, setUndos] = useState<AnswerUndo[]>([]);
+  const [hint, setHint] = useState(() => {
+    try {
+      return localStorage.getItem(HINT_KEY) !== "1";
+    } catch {
+      return true;
+    }
+  });
+  const deckId = deck?.id;
+  const dayStart = startOfDay(now);
+
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(t);
+  }, []);
+  useEffect(() => setUndos([]), [deckId]);
+
+  const cards = useLiveQuery(() => (deckId ? db.cards.where("deckId").equals(deckId).toArray() : []), [deckId]);
+  const today = useLiveQuery(
+    () => (deckId ? db.reviews.where("at").aboveOrEqual(dayStart).filter((r) => r.deckId === deckId).toArray() : []),
+    [deckId, dayStart],
+  );
+
+  if (!deck) {
+    return (
+      <div className="empty-state">
+        <h3>Начните с колоды</h3>
+        <p>Создайте колоду или импортируйте слова из таблицы.</p>
+        <button className="btn primary" onClick={onGoDecks}>Перейти к колодам</button>
+      </div>
+    );
+  }
+
+  const queue = cards && today ? buildQueue(cards, now, prefs.dailyNew, today.filter((r) => r.state === "new").length) : [];
+  const lang = deck.lang ?? prefs.speechLang;
+  const counts = { new: 0, learn: 0, rev: 0 };
+  queue.forEach((c) => counts[c.state]++);
+  const doneToday = today?.length ?? 0;
+  const progress = doneToday + queue.length ? doneToday / (doneToday + queue.length) : 0;
+  const current = queue[0];
+
+  const undo = async (u?: AnswerUndo) => {
+    const target = u ?? undos[undos.length - 1];
+    if (!target) return;
+    await undoAnswer(target);
+    setUndos((s) => s.filter((x) => x !== target));
+    setNow(Date.now());
+    haptic(8);
+  };
+  const onAnswer = async (card: Card, g: Grade) => {
+    const minutes = preview(card, Date.now())[g];
+    const u = await answer(card, g);
+    setUndos((s) => [...s, u]);
+    setNow(Date.now());
+    toast(`${GRADES[g].n} — следующий показ через ${formatInterval(minutes)}`, { label: "Отменить", run: () => undo(u) });
+  };
+  const closeHint = () => {
+    try {
+      localStorage.setItem(HINT_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+    setHint(false);
+  };
+
+  return (
+    <div className="study">
+      <div className="study-top">
+        <button className="icon-btn" onClick={() => undo()} disabled={!undos.length} aria-label="Отменить последнюю оценку" title="Отменить (Ctrl+Z)">
+          <IconUndo />
+        </button>
+        <div className="t">
+          <select value={deck.id} onChange={(e) => onPickDeck(e.target.value)} aria-label="Колода">
+            {decks.map((d) => (
+              <option key={d.id} value={d.id}>{d.name}</option>
+            ))}
+          </select>
+          <span className="num">{current ? `Осталось ${queue.length} · сделано ${doneToday}` : "На сегодня всё"}</span>
+        </div>
+        <button className="icon-btn" onClick={() => setHint((h) => !h)} aria-label="Подсказка по жестам" aria-expanded={hint}>
+          <IconHelp />
+        </button>
+      </div>
+      <div className="counts">
+        {(["new", "learn", "rev"] as const).map((s) => (
+          <span key={s} className={`count ${current?.state === s ? "on" : ""}`}>
+            <i className={`dot ${s}`} />
+            <b className="num">{counts[s]}</b>
+            {s === "new" ? plural(counts.new, "новое", "новых", "новых") : s === "learn" ? "изучается" : "повторить"}
+          </span>
+        ))}
+      </div>
+      <div className="progress" role="progressbar" aria-label="Прогресс за сегодня" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+        <i style={{ width: `${progress * 100}%` }} />
+      </div>
+
+      {current ? (
+        <StudyCard
+          key={current.id + ":" + current.reps}
+          card={current}
+          ghosts={Math.min(2, queue.length - 1)}
+          lang={lang}
+          reverse={prefs.reverse}
+          autoAudio={prefs.autoAudio}
+          hint={hint}
+          onCloseHint={closeHint}
+          onAnswer={(g) => onAnswer(current, g)}
+          onUndo={() => undo()}
+          onEdit={() => onEdit(current)}
+        />
+      ) : cards && today ? (
+        <Finished cards={cards} today={today.length} correct={today.filter((r) => r.grade > 0).length} now={now} onAddWords={onAddWords} onGoDecks={onGoDecks} />
+      ) : (
+        <div className="deckarea" />
+      )}
+    </div>
+  );
+}
+
+function Finished({ cards, today, correct, now, onAddWords, onGoDecks }: {
+  cards: Card[]; today: number; correct: number; now: number; onAddWords: () => void; onGoDecks: () => void;
+}) {
+  const live = cards.filter((c) => !c.deleted);
+  const learning = live.filter((c) => c.state === "learn").sort((a, b) => a.due - b.due);
+  const soon = learning[0];
+  const tomorrow = live.filter((c) => c.state === "rev" && c.due < startOfDay(now) + 2 * 86_400_000).length;
+  const fresh = live.filter((c) => c.state === "new").length;
+  return (
+    <div className="deckarea">
+      <div className="empty-state">
+        <h3>{today ? "На сегодня всё" : live.length ? "Пока нечего повторять" : "В колоде нет слов"}</h3>
+        <p>
+          {soon
+            ? `${learning.length} ${plural(learning.length, "слово", "слова", "слов")} в изучении, следующее — через ${formatInterval((soon.due - now) / 60000)}.`
+            : tomorrow
+              ? `Завтра ${tomorrow} ${plural(tomorrow, "слово", "слова", "слов")} на повторение.`
+              : fresh
+                ? `В запасе ${fresh} ${plural(fresh, "новое слово", "новых слова", "новых слов")} — лимит на сегодня исчерпан.`
+                : "Добавьте слова вручную или импортируйте из таблицы."}
+        </p>
+        {today > 0 && (
+          <div className="sum">
+            <div><b className="num">{today}</b><span>{plural(today, "ответ", "ответа", "ответов")} сегодня</span></div>
+            <div><b className="num">{Math.round((correct / today) * 100)}%</b><span>вспомнили</span></div>
+          </div>
+        )}
+        <button className="btn primary" onClick={onAddWords}>Добавить слова</button>
+        <button className="btn" onClick={onGoDecks}>Другая колода</button>
+      </div>
+    </div>
+  );
+}
+
+const DIRS: Record<Grade, [number, number]> = { 0: [-1, 0], 1: [0, 1], 2: [1, 0], 3: [0, -1] };
+const dirOf = (dx: number, dy: number): Grade => (Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 2 : 0) : dy < 0 ? 3 : 1);
+const THRESHOLD = 110;
+
+interface CardProps {
+  card: Card;
+  ghosts: number;
+  lang: string;
+  reverse: boolean;
+  autoAudio: boolean;
+  hint: boolean;
+  onCloseHint: () => void;
+  onAnswer: (g: Grade) => void;
+  onUndo: () => void;
+  onEdit: () => void;
+}
+
+function StudyCard({ card, ghosts, lang, reverse, autoAudio, hint, onCloseHint, onAnswer, onUndo, onEdit }: CardProps) {
+  const { haptic } = useUi();
+  const [flipped, setFlipped] = useState(false);
+  const swipeRef = useRef<HTMLDivElement>(null);
+  const verdictRef = useRef<HTMLDivElement>(null);
+  const flying = useRef(false);
+  const drag = useRef({ x0: 0, y0: 0, dx: 0, dy: 0, active: false, armed: -1 as Grade | -1 });
+  const showTr = reverse && !!card.translation;
+  const intervals = preview(card, Date.now());
+
+  useEffect(() => {
+    if (autoAudio) speak(card.word, lang);
+  }, [card.id, autoAudio, lang, card.word]);
+
+  const flip = () => {
+    if (flying.current) return;
+    setFlipped((f) => !f);
+    haptic(6);
+  };
+
+  /** Shows which grade the drag will give: a small label and a colored card edge. */
+  const showVerdict = (g: Grade | -1, strength: number) => {
+    const v = verdictRef.current;
+    const el = swipeRef.current;
+    if (!v || !el) return;
+    const faces = el.querySelectorAll<HTMLElement>(".face");
+    if (g === -1) {
+      v.style.opacity = "0";
+      faces.forEach((f) => (f.style.borderColor = ""));
+      return;
+    }
+    v.textContent = GRADES[g].n;
+    v.style.color = `var(--${GRADES[g].k})`;
+    v.style.opacity = String(strength);
+    faces.forEach((f) => (f.style.borderColor = strength >= 1 ? `var(--${GRADES[g].k})` : ""));
+  };
+
+  const flyOut = (g: Grade, dx?: number, dy?: number) => {
+    const el = swipeRef.current;
+    if (!el || flying.current) return;
+    flying.current = true;
+    const [vx, vy] = DIRS[g];
+    const tx = dx !== undefined ? dx * 2 + vx * 260 : vx * 520;
+    const ty = dy !== undefined ? dy * 2 + vy * 260 : vy * 700;
+    showVerdict(g, 1);
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.style.transition = reduce ? "none" : "transform .26s ease-in, opacity .26s ease-in";
+    el.style.transform = `translate(${tx}px, ${ty}px) rotate(${(tx / 22).toFixed(1)}deg)`;
+    el.style.opacity = "0";
+    haptic(14);
+    window.setTimeout(() => onAnswer(g), reduce ? 0 : 210);
+  };
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || flying.current || (e.target as HTMLElement).closest("button")) return;
+    drag.current = { x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, active: true, armed: -1 };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.currentTarget.classList.add("dragging");
+    e.currentTarget.style.transition = "none";
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d.active) return;
+    d.dx = e.clientX - d.x0;
+    d.dy = e.clientY - d.y0;
+    e.currentTarget.style.transform = `translate(${d.dx}px, ${d.dy}px) rotate(${d.dx / 22}deg)`;
+    if (Math.hypot(d.dx, d.dy) < 12) return showVerdict(-1, 0);
+    const g = dirOf(d.dx, d.dy);
+    const strength = Math.min(1, Math.max(Math.abs(d.dx), Math.abs(d.dy)) / THRESHOLD);
+    showVerdict(g, strength);
+    const armed = strength >= 1 ? g : -1;
+    if (armed !== d.armed) {
+      d.armed = armed;
+      if (armed !== -1) haptic(10);
+    }
+  };
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d.active) return;
+    d.active = false;
+    const el = e.currentTarget;
+    el.classList.remove("dragging");
+    if (Math.hypot(d.dx, d.dy) < 8) {
+      el.style.transform = "";
+      flip();
+      return;
+    }
+    if (d.armed !== -1) return flyOut(d.armed, d.dx, d.dy);
+    el.style.transition = "transform .3s cubic-bezier(.3,1.3,.5,1)";
+    el.style.transform = "";
+    showVerdict(-1, 0);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector(".sheet.open")) return;
+      const t = e.target as HTMLElement;
+      if (t.closest?.("input, textarea, select")) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        onUndo();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === "Space" || e.key === "Enter") {
+        if (t.closest?.("button")) return;
+        e.preventDefault();
+        flip();
+        return;
+      }
+      const map: Record<string, Grade> = { "1": 0, "2": 1, "3": 2, "4": 3, ArrowLeft: 0, ArrowDown: 1, ArrowRight: 2, ArrowUp: 3 };
+      if (e.key in map) {
+        e.preventDefault();
+        flyOut(map[e.key]);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const speakBtn = (
+    <button className="icon-btn" onClick={() => speak(card.word, lang)} aria-label="Произнести" title="Произнести">
+      <IconSpeak />
+    </button>
+  );
+
+  return (
+    <>
+      <div className="deckarea">
+        {ghosts > 1 && <div className="ghost g2" />}
+        {ghosts > 0 && <div className="ghost g1" />}
+        <div
+          ref={swipeRef}
+          className="swipe"
+          tabIndex={0}
+          role="button"
+          aria-label={`Карточка «${card.word}». Нажмите, чтобы перевернуть; смахните, чтобы оценить`}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+        >
+          <div className="verdict" ref={verdictRef} aria-hidden="true" />
+          <div className={`flip ${flipped ? "on" : ""}`}>
+            <div className="face front" inert={flipped}>
+              <div className="face-top">
+                <span className="state"><i className={`dot ${card.state}`} />{STATE_LABEL[card.state]}</span>
+                {speakBtn}
+              </div>
+              <div className="face-mid">
+                {showTr ? (
+                  <div className="tr">{card.translation}</div>
+                ) : (
+                  <>
+                    <div className="word">{card.word}</div>
+                    {card.ipa && <div className="ipa">{card.ipa}</div>}
+                  </>
+                )}
+              </div>
+              <span className="face-hint">Нажмите, чтобы перевернуть</span>
+            </div>
+            <div className="face back" inert={!flipped}>
+              <div className="face-top">
+                <span className="pos">{card.pos ?? ""}</span>
+                <span className="r">
+                  <button className="icon-btn" onClick={onEdit} aria-label="Изменить карточку" title="Изменить">
+                    <IconEdit />
+                  </button>
+                  {speakBtn}
+                </span>
+              </div>
+              <div className="face-mid">
+                {showTr ? <div className="word">{card.word}</div> : <div className="word-sm">{card.word}</div>}
+                {showTr && card.ipa && <div className="ipa">{card.ipa}</div>}
+                {!showTr && (
+                  <div className={`tr ${card.translation ? "" : "empty"}`}>{card.translation ?? "Перевода пока нет"}</div>
+                )}
+                {card.example && <p className="ex">{card.example}</p>}
+                {card.falseFriend && <span className="ff">{card.falseFriend}</span>}
+                {card.note && <p className="ex" style={{ fontStyle: "normal" }}>{card.note}</p>}
+              </div>
+              <span className="face-hint">{card.translation ? "" : "Добавьте перевод через «Изменить»"}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      {hint && (
+        <div className="hintbar">
+          <span>
+            Смахните: <b>→ помню</b>, <b>← не помню</b>, ↑ легко, ↓ трудно. На компьютере — стрелки и пробел.
+          </span>
+          <button className="icon-btn" onClick={onCloseHint} aria-label="Скрыть подсказку"><IconClose width={16} height={16} /></button>
+        </div>
+      )}
+      {flipped ? (
+        <div className="grades">
+          {GRADES.map((x, i) => (
+            <button key={x.k} className={`btn ${x.k}`} onClick={() => flyOut(i as Grade)}>
+              <b>{x.n}</b>
+              <small className="num">{formatInterval(intervals[i])}</small>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="grades one">
+          <button className="btn primary" onClick={flip}>Показать ответ</button>
+        </div>
+      )}
+    </>
+  );
+}

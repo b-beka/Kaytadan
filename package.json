@@ -1,0 +1,16 @@
+{
+  "name": "kaytadan",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @kaytadan/web dev",
+    "build": "pnpm --filter @kaytadan/web build",
+    "preview": "pnpm --filter @kaytadan/web preview",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  }
+}

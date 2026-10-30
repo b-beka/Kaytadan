@@ -1,0 +1,67 @@
+import { useState } from "react";
+import type { Deck } from "@kaytadan/core";
+import { db, uid } from "../lib/db";
+import { useUi } from "../lib/ui";
+import { Sheet } from "./Sheet";
+
+export const LANGS: [string, string][] = [
+  ["en-US", "Английский"], ["ru-RU", "Русский"], ["kk-KZ", "Казахский"], ["tr-TR", "Турецкий"],
+  ["de-DE", "Немецкий"], ["fr-FR", "Французский"], ["es-ES", "Испанский"], ["it-IT", "Итальянский"],
+  ["zh-CN", "Китайский"], ["ko-KR", "Корейский"], ["ja-JP", "Японский"], ["ar-SA", "Арабский"],
+];
+
+interface Props {
+  open: boolean;
+  deck?: Deck;
+  onClose: () => void;
+  onCreated?: (id: string) => void;
+}
+
+export function DeckSheet({ open, deck, onClose, onCreated }: Props) {
+  return (
+    <Sheet open={open} title={deck ? "Колода" : "Новая колода"} onClose={onClose}>
+      <DeckForm key={deck?.id ?? "new"} deck={deck} onClose={onClose} onCreated={onCreated} />
+    </Sheet>
+  );
+}
+
+function DeckForm({ deck, onClose, onCreated }: Omit<Props, "open">) {
+  const { toast } = useUi();
+  const [name, setName] = useState(deck?.name ?? "");
+  const [lang, setLang] = useState(deck?.lang ?? "en-US");
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = name.trim();
+    if (!n) return toast("Введите название");
+    const now = Date.now();
+    if (deck) {
+      await db.decks.update(deck.id, { name: n, lang, updatedAt: now });
+      toast("Колода сохранена");
+    } else {
+      const id = uid();
+      await db.decks.add({ id, name: n, lang, createdAt: now, updatedAt: now });
+      toast(`Колода «${n}» создана`);
+      onCreated?.(id);
+    }
+    onClose();
+  };
+
+  return (
+    <form style={{ display: "grid", gap: 12 }} onSubmit={save}>
+      <div className="field">
+        <label htmlFor="d-name">Название</label>
+        <input id="d-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus autoComplete="off" placeholder="например, IELTS · глаголы" />
+      </div>
+      <div className="field">
+        <label htmlFor="d-lang">Язык слов (для озвучки)</label>
+        <select id="d-lang" value={lang} onChange={(e) => setLang(e.target.value)}>
+          {LANGS.map(([v, n]) => (
+            <option key={v} value={v}>{n}</option>
+          ))}
+        </select>
+      </div>
+      <button type="submit" className="btn primary" style={{ minHeight: 50 }}>{deck ? "Сохранить" : "Создать"}</button>
+    </form>
+  );
+}
