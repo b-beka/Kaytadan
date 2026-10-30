@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { Card, Deck } from "@kaytadan/core";
 import { db } from "./lib/db";
@@ -10,6 +10,7 @@ import { Profile } from "./screens/Profile";
 import { WordSheet } from "./components/WordSheet";
 import { ImportSheet } from "./components/ImportSheet";
 import { DeckSheet } from "./components/DeckSheet";
+import { AuthSheet, type AuthRequest } from "./components/AuthSheet";
 import { IconCards, IconChart, IconDecks, IconPlus, IconUser } from "./components/Icons";
 
 type Tab = "study" | "decks" | "stats" | "me";
@@ -28,6 +29,20 @@ export function App() {
   const [wordSheet, setWordSheet] = useState<{ card?: Card } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [deckSheet, setDeckSheet] = useState<{ deck?: Deck } | null>(null);
+  const [auth, setAuth] = useState<AuthRequest | null>(null);
+
+  // Links from the admin: #invite=CODE opens registration, #reset=TOKEN opens the new-password form.
+  // The secret is after "#", so it never reaches the server; we also remove it from the address bar.
+  useEffect(() => {
+    const p = new URLSearchParams(location.hash.slice(1));
+    const invite = p.get("invite"), reset = p.get("reset");
+    if (invite) setAuth({ mode: "register", invite });
+    else if (reset) setAuth({ mode: "reset", token: reset });
+    if (invite || reset) {
+      setTab("me");
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  }, []);
 
   const allDecks = useLiveQuery(() => db.decks.toArray(), []);
   const decks = (allDecks ?? []).filter((d) => !d.deleted && !d.archived).sort((a, b) => a.createdAt - b.createdAt);
@@ -81,7 +96,7 @@ export function App() {
           />
         )}
         {tab === "stats" && <Stats />}
-        {tab === "me" && <Profile />}
+        {tab === "me" && <Profile onAuth={(mode) => setAuth({ mode })} />}
       </main>
 
       <nav className="tabs" aria-label="Разделы">
@@ -94,6 +109,7 @@ export function App() {
 
       <WordSheet open={!!wordSheet} card={wordSheet?.card} decks={decks} defaultDeckId={current?.id} onClose={() => setWordSheet(null)} />
       <ImportSheet open={importOpen} decks={decks} onClose={() => setImportOpen(false)} onDone={(id) => { pickDeck(id); setTab("decks"); }} />
+      <AuthSheet request={auth} onClose={() => setAuth(null)} />
       <DeckSheet open={!!deckSheet} deck={deckSheet?.deck} onClose={() => setDeckSheet(null)} onCreated={pickDeck} />
     </div>
   );

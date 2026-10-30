@@ -5,6 +5,7 @@ import { App } from "./App";
 import { applyLook, loadLook } from "./lib/look";
 import { seedIfFirstRun } from "./lib/seed";
 import { UiProvider } from "./lib/ui";
+import { AccountProvider } from "./lib/account";
 
 applyLook(loadLook());
 
@@ -14,7 +15,9 @@ seedIfFirstRun()
     createRoot(document.getElementById("root")!).render(
       <StrictMode>
         <UiProvider>
-          <App />
+          <AccountProvider>
+            <App />
+          </AccountProvider>
         </UiProvider>
       </StrictMode>,
     );

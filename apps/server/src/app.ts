@@ -1,0 +1,358 @@
+import fs from "node:fs";
+import path from "node:path";
+import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
+import cookie from "@fastify/cookie";
+import rateLimit from "@fastify/rate-limit";
+import fastifyStatic from "@fastify/static";
+import type { Config } from "./config.ts";
+import type { DB } from "./db.ts";
+import { makeRepo, type User } from "./repo.ts";
+import { BusyError, dummyHash, hashPassword, safeEqual, verifyPassword } from "./crypto.ts";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    user: User | null;
+    sessionToken: string | null;
+  }
+}
+
+export const COOKIE = "kt_session";
+const LOCK_AFTER = 5;
+const LOCK_MS = 15 * 60_000;
+const INVITE_DAYS = 7;
+const RESET_HOURS = 12;
+
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' https://fonts.googleapis.com",
+  "font-src https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+const str = (min: number, max: number, extra: object = {}) => ({ type: "string", minLength: min, maxLength: max, ...extra });
+const body = (props: Record<string, object>, required: string[]) => ({
+  body: { type: "object", additionalProperties: false, required, properties: props },
+});
+const LOGIN = str(3, 32, { pattern: "^[A-Za-z0-9_.-]+$" });
+const PASSWORD = str(8, 128);
+
+class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export interface AppOptions {
+  logger?: boolean;
+  now?: () => number;
+  /** one-time code required to create the very first (admin) account; printed by main.ts */
+  setupToken?: string;
+}
+
+const IP_LITERAL = /^(\d{1,3}(\.\d{1,3}){3}|\[?[0-9a-f:]+\]?)$/i;
+
+export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
+  const now = opts.now ?? Date.now;
+  const repo = makeRepo(db);
+  const app = Fastify({
+    trustProxy: ["127.0.0.1", "::1"],
+    bodyLimit: 64 * 1024,
+    // reject unknown fields instead of silently dropping them
+    ajv: { customOptions: { removeAdditional: false } },
+    logger: opts.logger
+      ? { redact: ["req.headers.cookie", "req.headers.authorization", 'res.headers["set-cookie"]'] }
+      : false,
+  });
+
+  await app.register(cookie);
+  await app.register(rateLimit, { max: 300, timeWindow: "1 minute" });
+  const strict = { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } };
+
+  app.decorateRequest("user", null);
+  app.decorateRequest("sessionToken", null);
+
+  // Security headers on everything; no caching of API answers.
+  app.addHook("onSend", async (req, reply, payload) => {
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("Referrer-Policy", "same-origin");
+    reply.header("X-Frame-Options", "DENY");
+    reply.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    if (req.url.startsWith("/api/")) reply.header("Cache-Control", "no-store");
+    const type = String(reply.getHeader("content-type") ?? "");
+    if (type.startsWith("text/html")) reply.header("Content-Security-Policy", CSP);
+    if (req.protocol === "https") reply.header("Strict-Transport-Security", "max-age=15552000");
+    return payload;
+  });
+
+  // DNS-rebinding protection: answer only to our own names (and bare IPs, which rebinding can't use).
+  const allowedNames = new Set(["localhost", ...cfg.allowedHosts]);
+  if (cfg.publicUrl) allowedNames.add(new URL(cfg.publicUrl).hostname);
+  app.addHook("onRequest", async (req) => {
+    const name = req.hostname.toLowerCase();
+    if (!allowedNames.has(name) && !IP_LITERAL.test(name)) throw new HttpError(421, "Неизвестный адрес сервера");
+  });
+
+  // Cross-site request protection: state-changing API calls must come from this site.
+  // Hosts are compared after URL normalization, so "localhost:80" and "localhost" match for http.
+  const allowedOrigins = new Set<string>();
+  if (cfg.publicUrl) allowedOrigins.add(new URL(cfg.publicUrl).origin);
+  app.addHook("onRequest", async (req) => {
+    if (!req.url.startsWith("/api/") || ["GET", "HEAD", "OPTIONS"].includes(req.method)) return;
+    const origin = req.headers.origin;
+    if (!origin) return;
+    let given: string, own: string;
+    try {
+      given = new URL(origin).origin;
+      own = new URL(`${req.protocol}://${req.host}`).origin;
+    } catch {
+      throw new HttpError(403, "Запрос отклонён");
+    }
+    if (given !== own && !allowedOrigins.has(given)) throw new HttpError(403, "Запрос отклонён");
+  });
+
+  // Who is asking: session cookie or bearer token (for desktop/mobile apps later).
+  app.addHook("preHandler", async (req) => {
+    if (!req.url.startsWith("/api/")) return;
+    const auth = req.headers.authorization;
+    const token = req.cookies[COOKIE] ?? (auth?.startsWith("Bearer ") ? auth.slice(7) : undefined);
+    if (!token || token.length > 100) return;
+    const user = repo.sessionUser(token, cfg.sessionDays, now());
+    if (user) {
+      req.user = user;
+      req.sessionToken = token;
+    }
+  });
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message });
+    if (err instanceof BusyError) return reply.code(503).send({ error: "Сервер занят, попробуйте через несколько секунд" });
+    const e = err as { validation?: unknown; statusCode?: number; message?: string };
+    if (e.validation) return reply.code(400).send({ error: "Проверьте введённые данные" });
+    if (e.statusCode === 429) return reply.code(429).send({ error: "Слишком много запросов. Подождите минуту." });
+    if (e.statusCode && e.statusCode < 500) return reply.code(e.statusCode).send({ error: "Некорректный запрос" });
+    req.log.error(err);
+    return reply.code(500).send({ error: "Ошибка на сервере. Попробуйте ещё раз." });
+  });
+
+  const publicHttps = !!cfg.publicUrl?.startsWith("https://");
+  const publicName = cfg.publicUrl ? new URL(cfg.publicUrl).hostname : null;
+  const setSession = (req: FastifyRequest, reply: FastifyReply, userId: string) => {
+    const token = repo.createSession(userId, cfg.sessionDays, req.headers["user-agent"], now());
+    reply.setCookie(COOKIE, token, {
+      path: "/",
+      httpOnly: true,
+      sameSite: "strict",
+      secure: req.protocol === "https" || (publicHttps && req.hostname === publicName),
+      maxAge: cfg.sessionDays * 86_400,
+    });
+    return token;
+  };
+  const needUser = (req: FastifyRequest): User => {
+    if (!req.user) throw new HttpError(401, "Нужно войти в аккаунт");
+    return req.user;
+  };
+  const needAdmin = (req: FastifyRequest): User => {
+    const u = needUser(req);
+    if (!u.isAdmin) throw new HttpError(403, "Только для администратора");
+    return u;
+  };
+  const origin = (req: FastifyRequest) => cfg.publicUrl ?? `${req.protocol}://${req.host}`;
+
+  // Failed logins are counted per (login, address): after 5 misses that pair waits 15 minutes.
+  // Keying by address too means a stranger can't lock the real owner out of their own account.
+  const fails = new Map<string, { n: number; until: number; at: number }>();
+  const failKey = (login: string, ip: string) => `${login.toLowerCase()}|${ip}`;
+  const lockLeft = (k: string) => {
+    const f = fails.get(k);
+    return f && f.until > now() ? Math.ceil((f.until - now()) / 60_000) : 0;
+  };
+  const prune = () => {
+    const t = now();
+    for (const [k, f] of fails) if (f.until < t && t - f.at > LOCK_MS) fails.delete(k);
+    // still too many: drop the oldest entries, never the whole map
+    for (const k of fails.keys()) {
+      if (fails.size <= 10_000) break;
+      fails.delete(k);
+    }
+  };
+  const noteFail = (k: string) => {
+    if (fails.size > 10_000) prune();
+    const f = fails.get(k) ?? { n: 0, until: 0, at: 0 };
+    f.at = now();
+    f.n++;
+    if (f.n >= LOCK_AFTER) {
+      f.until = now() + LOCK_MS;
+      f.n = 0;
+    }
+    fails.delete(k);
+    fails.set(k, f);
+  };
+
+  /* ---------- Public ---------- */
+  app.get("/api/health", async () => ({ ok: true }));
+
+  app.get("/api/auth/status", async () => ({
+    registration: !repo.hasUsers() ? "first" : cfg.openRegistration ? "open" : "invite",
+  }));
+
+  // 200 with user: null when signed out, so a normal visit doesn't log an error in the browser
+  app.get("/api/me", async (req) => ({ user: req.user }));
+
+  app.post<{ Body: { login: string; password: string; invite?: string; setup?: string } }>(
+    "/api/auth/register",
+    { ...strict, schema: body({ login: LOGIN, password: PASSWORD, invite: str(0, 32), setup: str(0, 64) }, ["login", "password"]) },
+    async (req, reply) => {
+      const { login, password } = req.body;
+      const invite = req.body.invite?.trim().toUpperCase() || null;
+      const setupOk = !!opts.setupToken && !!req.body.setup && safeEqual(req.body.setup.trim(), opts.setupToken);
+      const first = !repo.hasUsers();
+      if (first && !setupOk) throw new HttpError(403, "Для первого аккаунта нужен код настройки из окна сервера");
+      if (!first && !cfg.openRegistration) {
+        if (!invite) throw new HttpError(403, "Нужен код приглашения");
+        const st = repo.inviteState(invite, now());
+        if (st === "used") throw new HttpError(403, "Этот код приглашения уже использован");
+        if (st === "expired") throw new HttpError(403, "Срок действия кода приглашения истёк");
+        if (st !== "ok") throw new HttpError(403, "Код приглашения не найден");
+      }
+      if (repo.findByLogin(login)) throw new HttpError(409, "Этот логин уже занят");
+      const hash = await hashPassword(password);
+      let user: User;
+      try {
+        // the final first-user / invite decision is made inside one transaction (no races)
+        user = repo.createUser(login, hash, { invite, openRegistration: cfg.openRegistration, setupOk }, now());
+      } catch (e) {
+        const msg = String((e as Error).message);
+        if (msg.includes("UNIQUE")) throw new HttpError(409, "Этот логин уже занят");
+        if (msg === "setup required") throw new HttpError(403, "Для первого аккаунта нужен код настройки из окна сервера");
+        if (msg === "invite required") throw new HttpError(403, "Нужен код приглашения");
+        if (msg.includes("invite")) throw new HttpError(403, "Этот код приглашения уже использован");
+        throw e;
+      }
+      setSession(req, reply, user.id);
+      return reply.code(201).send({ user });
+    },
+  );
+
+  app.post<{ Body: { login: string; password: string } }>(
+    "/api/auth/login",
+    { ...strict, schema: body({ login: str(1, 64), password: str(1, 256) }, ["login", "password"]) },
+    async (req, reply) => {
+      const { login, password } = req.body;
+      const key = failKey(login, req.ip);
+      const wait = lockLeft(key);
+      if (wait) throw new HttpError(429, `Слишком много неудачных попыток. Попробуйте через ${wait} мин.`);
+      const found = repo.findByLogin(login);
+      const ok = await verifyPassword(password, found?.passwordHash ?? (await dummyHash()));
+      if (!found || !ok) {
+        noteFail(key);
+        throw new HttpError(401, "Неверный логин или пароль");
+      }
+      fails.delete(key);
+      setSession(req, reply, found.user.id);
+      return { user: found.user };
+    },
+  );
+
+  app.post("/api/auth/logout", async (req, reply) => {
+    if (req.sessionToken) repo.deleteSession(req.sessionToken);
+    reply.clearCookie(COOKIE, { path: "/" });
+    return { ok: true };
+  });
+
+  app.post<{ Body: { current: string; next: string } }>(
+    "/api/auth/password",
+    { ...strict, schema: body({ current: str(1, 256), next: PASSWORD }, ["current", "next"]) },
+    async (req) => {
+      const u = needUser(req);
+      const found = repo.findById(u.id)!;
+      if (!(await verifyPassword(req.body.current, found.passwordHash))) throw new HttpError(400, "Текущий пароль неверный");
+      repo.setPassword(u.id, await hashPassword(req.body.next), now());
+      repo.deleteOtherSessions(u.id, req.sessionToken!);
+      return { ok: true };
+    },
+  );
+
+  app.post<{ Body: { token: string; password: string } }>(
+    "/api/auth/reset",
+    { ...strict, schema: body({ token: str(10, 100), password: PASSWORD }, ["token", "password"]) },
+    async (req, reply) => {
+      const hash = await hashPassword(req.body.password);
+      const userId = repo.consumeReset(req.body.token, now());
+      if (!userId) throw new HttpError(400, "Ссылка для сброса недействительна или устарела");
+      repo.setPassword(userId, hash, now());
+      repo.deleteAllSessions(userId);
+      setSession(req, reply, userId);
+      return { user: repo.findById(userId)!.user };
+    },
+  );
+
+  /* ---------- Admin ---------- */
+  app.get("/api/admin/users", async (req) => {
+    needAdmin(req);
+    return { users: repo.listUsers() };
+  });
+
+  app.delete<{ Params: { id: string } }>("/api/admin/users/:id", async (req) => {
+    const me = needAdmin(req);
+    if (req.params.id === me.id) throw new HttpError(400, "Нельзя удалить свой аккаунт");
+    if (!repo.deleteUser(req.params.id)) throw new HttpError(404, "Пользователь не найден");
+    return { ok: true };
+  });
+
+  app.post<{ Params: { id: string } }>("/api/admin/users/:id/reset-link", async (req) => {
+    needAdmin(req);
+    if (!repo.findById(req.params.id)) throw new HttpError(404, "Пользователь не найден");
+    const token = repo.createReset(req.params.id, RESET_HOURS, now());
+    // the token goes after "#": browsers never send that part to servers or proxies, so it stays out of logs
+    return { url: `${origin(req)}/#reset=${token}`, expiresAt: now() + RESET_HOURS * 3_600_000 };
+  });
+
+  app.get("/api/admin/invites", async (req) => {
+    needAdmin(req);
+    return { invites: repo.listInvites() };
+  });
+
+  app.post("/api/admin/invites", async (req) => {
+    const me = needAdmin(req);
+    const inv = repo.createInvite(me.id, INVITE_DAYS, now());
+    return { ...inv, url: `${origin(req)}/#invite=${inv.code}` };
+  });
+
+  app.delete<{ Params: { code: string } }>("/api/admin/invites/:code", async (req) => {
+    needAdmin(req);
+    if (!repo.deleteInvite(req.params.code)) throw new HttpError(404, "Код не найден или уже использован");
+    return { ok: true };
+  });
+
+  /* ---------- The site itself ---------- */
+  const index = path.join(cfg.webDir, "index.html");
+  if (fs.existsSync(index)) {
+    await app.register(fastifyStatic, {
+      root: cfg.webDir,
+      wildcard: false,
+      setHeaders(res, file) {
+        const name = path.basename(file);
+        if (file.includes(`${path.sep}assets${path.sep}`)) res.header("Cache-Control", "public, max-age=31536000, immutable");
+        else if (name === "sw.js" || name === "index.html") res.header("Cache-Control", "no-cache");
+      },
+    });
+  }
+  app.setNotFoundHandler((req, reply) => {
+    if (req.method === "GET" && !req.url.startsWith("/api/") && fs.existsSync(index)) {
+      return reply.header("Cache-Control", "no-cache").type("text/html").sendFile("index.html");
+    }
+    return reply.code(404).send({ error: "Не найдено" });
+  });
+
+  return app;
+}

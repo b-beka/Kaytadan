@@ -7,7 +7,10 @@
     "build": "pnpm --filter @kaytadan/web build",
     "preview": "pnpm --filter @kaytadan/web preview",
     "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "server": "pnpm --filter @kaytadan/server start",
+    "server:dev": "pnpm --filter @kaytadan/server dev",
+    "serve": "pnpm build && pnpm server"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

@@ -4,12 +4,14 @@ import { db, exportAll, importAll, setPrefs, wipeAll, type Backup } from "../lib
 import { useUi } from "../lib/ui";
 import { LookPanel } from "../components/LookPanel";
 import { LANGS } from "../components/DeckSheet";
+import { AccountSection } from "../components/AccountSection";
+import type { AuthMode } from "../components/AuthSheet";
 
 function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (v: boolean) => void }) {
   return <button className="switch" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />;
 }
 
-export function Profile() {
+export function Profile({ onAuth }: { onAuth: (mode: AuthMode) => void }) {
   const { prefs, toast, haptic } = useUi();
   const fileRef = useRef<HTMLInputElement>(null);
   const set = (patch: Partial<Prefs> | ((p: Prefs) => Partial<Prefs>)) => {
@@ -50,6 +52,8 @@ export function Profile() {
   return (
     <>
       <div className="scr-head"><h2>Настройки</h2></div>
+
+      <AccountSection onAuth={onAuth} />
 
       <div className="label group-title">Занятия</div>
       <div className="set">
@@ -100,7 +104,7 @@ export function Profile() {
           <button className="link danger" onClick={wipe}>Удалить</button>
         </div>
       </div>
-      <p className="about">Kaytadan 0.1 · работает без интернета · данные хранятся на этом устройстве</p>
+      <p className="about">Kaytadan 0.2 · работает без интернета · колоды хранятся на этом устройстве</p>
     </>
   );
 }

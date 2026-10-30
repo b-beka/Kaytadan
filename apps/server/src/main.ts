@@ -1,0 +1,49 @@
+import fs from "node:fs";
+import path from "node:path";
+import { loadConfig } from "./config.ts";
+import { openDb } from "./db.ts";
+import { buildApp } from "./app.ts";
+import { scheduleBackups } from "./backup.ts";
+import { makeRepo } from "./repo.ts";
+import { newToken } from "./crypto.ts";
+
+const cfg = loadConfig();
+fs.mkdirSync(cfg.dataDir, { recursive: true });
+const db = openDb(path.join(cfg.dataDir, "kaytadan.db"));
+const repo = makeRepo(db);
+// Until the first account exists, creating it needs this code — so a stranger who finds the
+// address first can't make themselves admin. It changes on every start.
+const setupToken = repo.hasUsers() ? undefined : newToken(9);
+const app = await buildApp(cfg, db, { logger: true, setupToken });
+
+const timers = [
+  scheduleBackups(db, cfg.backupDir, cfg.backupKeep, (m) => app.log.info(m)),
+  setInterval(() => repo.purgeExpired(Date.now()), 3_600_000),
+];
+
+if (!fs.existsSync(path.join(cfg.webDir, "index.html"))) {
+  app.log.warn(`site not found in ${cfg.webDir} — run "pnpm build" to serve the app; the API works anyway`);
+}
+
+const shutdown = async () => {
+  timers.forEach(clearInterval);
+  await app.close();
+  db.close();
+  process.exit(0);
+};
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
+
+await app.listen({ port: cfg.port, host: cfg.host });
+if (setupToken) {
+  console.log(
+    [
+      "",
+      "  Код настройки для первого аккаунта (администратора):",
+      `     ${setupToken}`,
+      "  Введите его в приложении: Настройки → Аккаунт → Создать аккаунт.",
+      "",
+    ].join("\n"),
+  );
+}
+app.log.info(`Kaytadan: http://localhost:${cfg.port}${cfg.publicUrl ? ` · public: ${cfg.publicUrl}` : ""}`);
