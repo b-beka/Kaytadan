@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import { DEFAULT_PREFS, OPTIONAL_FIELDS, schedule, touchCard, uid, type Card, type Deck, type Grade, type Prefs, type Review } from "@kaytadan/core";
+import { DEFAULT_PREFS, OPTIONAL_FIELDS, schedule, touchCard, uid, type Card, type Deck, type Grade, type Prefs, type Review, type Suggestion } from "@kaytadan/core";
 import { stamp } from "./clock";
 
 export interface KV {
@@ -14,6 +14,8 @@ class KaytadanDB extends Dexie {
   cards!: Table<Card, string>;
   reviews!: Table<Review, string>;
   kv!: Table<KV, string>;
+  /** dictionary/AI suggestions waiting for the user (kept on this device only) */
+  suggestions!: Table<Suggestion, string>;
   constructor() {
     super("kaytadan");
     this.version(1).stores({
@@ -46,6 +48,7 @@ class KaytadanDB extends Dexie {
           if (row.updatedAt == null) row.updatedAt = 1;
         });
       });
+    this.version(4).stores({ suggestions: "id, cardId, status" });
   }
 }
 
@@ -169,7 +172,7 @@ function normalizeCard(c: Card, at: number): Card {
 }
 
 export async function wipeAll() {
-  await db.transaction("rw", [db.decks, db.cards, db.reviews, db.kv], async () => {
-    await Promise.all([db.decks.clear(), db.cards.clear(), db.reviews.clear(), db.kv.clear()]);
+  await db.transaction("rw", [db.decks, db.cards, db.reviews, db.kv, db.suggestions], async () => {
+    await Promise.all([db.decks.clear(), db.cards.clear(), db.reviews.clear(), db.kv.clear(), db.suggestions.clear()]);
   });
 }

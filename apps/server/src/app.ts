@@ -9,6 +9,7 @@ import type { DB } from "./db.ts";
 import { makeRepo, type User } from "./repo.ts";
 import { BusyError, dummyHash, hashPassword, safeEqual, verifyPassword } from "./crypto.ts";
 import { makeSync, MAX_RECORDS_PER_USER } from "./sync.ts";
+import { makeDict } from "./dict.ts";
 import { isValidRecord, SYNC_KINDS, type SyncChange } from "@kaytadan/core";
 
 declare module "fastify" {
@@ -30,6 +31,7 @@ const CSP = [
   "style-src 'self' https://fonts.googleapis.com",
   "font-src https://fonts.gstatic.com",
   "img-src 'self' data: blob:",
+  "media-src 'self' https://api.dictionaryapi.dev https://upload.wikimedia.org",
   "connect-src 'self'",
   "worker-src 'self'",
   "manifest-src 'self'",
@@ -59,6 +61,8 @@ export interface AppOptions {
   now?: () => number;
   /** one-time code required to create the very first (admin) account; printed by main.ts */
   setupToken?: string;
+  /** network access for dictionaries (replaced in tests) */
+  fetch?: typeof fetch;
 }
 
 const IP_LITERAL = /^(\d{1,3}(\.\d{1,3}){3}|\[?[0-9a-f:]+\]?)$/i;
@@ -67,6 +71,7 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   const now = opts.now ?? Date.now;
   const repo = makeRepo(db);
   const sync = makeSync(db);
+  const dict = makeDict(db, { fetch: opts.fetch ?? fetch, ollamaUrl: cfg.ollamaUrl, ollamaModel: cfg.ollamaModel });
   const app = Fastify({
     trustProxy: ["127.0.0.1", "::1"],
     bodyLimit: 64 * 1024,
@@ -345,6 +350,37 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
     },
   );
 
+  /* ---------- Dictionaries ---------- */
+  app.get("/api/dict/status", async (req) => {
+    needUser(req);
+    return dict.status();
+  });
+
+  app.get<{ Querystring: { word: string; lang: string; to?: string; tr?: string } }>(
+    "/api/dict",
+    {
+      config: { rateLimit: { max: 60, timeWindow: "1 minute" } },
+      schema: {
+        querystring: {
+          type: "object",
+          additionalProperties: false,
+          required: ["word", "lang"],
+          properties: {
+            word: str(1, 100),
+            lang: { type: "string", pattern: "^[a-z]{2,3}$" },
+            to: { type: "string", pattern: "^[a-z]{2,3}$" },
+            tr: str(0, 200),
+          },
+        },
+      },
+    },
+    async (req) => {
+      const u = needUser(req);
+      const { word, lang, to = "ru", tr } = req.query;
+      return dict.lookup(word, lang, to, tr || undefined, now(), u.id);
+    },
+  );
+
   /* ---------- Admin ---------- */
   app.get("/api/admin/users", async (req) => {
     needAdmin(req);
@@ -407,5 +443,6 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
     return reply.code(404).send({ error: "Не найдено" });
   });
 
+  app.decorate("purgeDictCache", (t: number) => dict.purge(t));
   return app;
 }

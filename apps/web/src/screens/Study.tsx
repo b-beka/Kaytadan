@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { buildQueue, formatInterval, preview, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
 import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
-import { plural, speak, useUi } from "../lib/ui";
+import { playWord, plural, useUi } from "../lib/ui";
 import { IconClose, IconEdit, IconHelp, IconSpeak, IconUndo } from "../components/Icons";
 
 const GRADES = [
@@ -207,8 +207,8 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, hint, onCloseHint, 
   const intervals = preview(card, Date.now());
 
   useEffect(() => {
-    if (autoAudio) speak(card.word, lang);
-  }, [card.id, autoAudio, lang, card.word]);
+    if (autoAudio) playWord(card.word, lang, card.audioUrl);
+  }, [card.id, autoAudio, lang, card.word, card.audioUrl]);
 
   const flip = () => {
     if (flying.current) return;
@@ -317,7 +317,7 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, hint, onCloseHint, 
   });
 
   const speakBtn = (
-    <button className="icon-btn" onClick={() => speak(card.word, lang)} aria-label="Произнести" title="Произнести">
+    <button className="icon-btn" onClick={() => playWord(card.word, lang, card.audioUrl)} aria-label="Произнести" title={card.audioUrl ? "Произнести (запись из словаря)" : "Произнести"}>
       <IconSpeak />
     </button>
   );

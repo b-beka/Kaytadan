@@ -170,6 +170,15 @@ button { cursor: pointer; }
 .ring .fg { stroke: var(--ink); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; }
 .due { font: 600 14px var(--f-body); color: var(--ink); min-width: 24px; text-align: right; }
 .due.zero { color: var(--faint); font-weight: 400; }
+.banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 14px; margin-bottom: 14px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--card); color: var(--ink); text-align: left; }
+.banner b { display: block; font-size: 14.5px; font-weight: 600; }
+.banner small { font-size: 12.5px; color: var(--muted); }
+.chev { width: 8px; height: 8px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); flex: none; }
+.sugg { display: grid; gap: 4px; padding: 12px 14px; background: var(--card); font-size: 13.5px; }
+.sugg b { font-weight: 600; }
+.sugg s { color: var(--muted); }
+.sugg-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.sugg-acts .btn { min-height: 38px; }
 .hint-line { font-size: 12px; color: var(--faint); text-align: center; margin-top: 12px; }
 .section-toggle { margin-top: 20px; margin-bottom: 8px; border: 0; background: none; color: var(--muted); font: 500 13px var(--f-body); padding: 6px 2px; }
 

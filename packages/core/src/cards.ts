@@ -1,5 +1,5 @@
 import { newSrs } from "./srs.ts";
-import { OPTIONAL_FIELDS, type Card, type CardGroup, type FieldSource, type OptionalField } from "./types.ts";
+import { OPTIONAL_FIELDS, SOURCED_FIELDS, type Card, type CardGroup, type FieldSource, type OptionalField } from "./types.ts";
 
 export type WordInput = { word: string } & Partial<Record<OptionalField | "note" | "falseFriend", string>>;
 
@@ -16,6 +16,8 @@ export function makeCard(deckId: string, w: WordInput, now: number, source: Fiel
       if (source === "user") locked.push(f);
     } else missing.push(f);
   }
+  if (clean(w.note)) fieldSource.note = source;
+  if (clean(w.falseFriend)) fieldSource.falseFriend = source;
   return {
     id: uid(),
     deckId,
@@ -36,22 +38,54 @@ export function makeCard(deckId: string, w: WordInput, now: number, source: Fiel
   };
 }
 
-/** Marks which parts of a card changed now, so sync knows what to keep on each side. */
-export function touchCard(card: Card, groups: CardGroup[], now: number): Card {
-  const ft = { content: card.updatedAt, srs: card.updatedAt, deck: card.updatedAt, del: card.updatedAt, ...card.ft };
-  for (const g of groups) ft[g] = now;
+/** Marks which fields or parts of a card changed now, so sync knows what to keep on each side. */
+export function touchCard(card: Card, keys: CardGroup[], now: number): Card {
+  const u = card.updatedAt;
+  const ft: Partial<Record<CardGroup, number>> = { content: u, srs: u, deck: u, del: u, ...card.ft };
+  for (const k of keys) ft[k] = now;
   return { ...card, updatedAt: now, ft };
 }
 
-/** Applies a hand edit: changed fields become the user's and are locked against automatic enrichment. */
+/**
+ * Applies a hand edit: changed fields become the user's and are locked against automatic enrichment.
+ * When the word itself changes, dictionary/AI data described the old word — it is cleared and the
+ * card is looked up again.
+ */
 export function editCard(card: Card, w: WordInput, now: number): Card {
-  const next: Card = { ...card, word: w.word.trim(), note: clean(w.note), updatedAt: now };
+  const next: Card = { ...card };
+  const changed: CardGroup[] = [];
   const fieldSource = { ...card.fieldSource };
+  const word = w.word.trim();
+  if (word !== card.word) {
+    next.word = word;
+    changed.push("word");
+    for (const f of SOURCED_FIELDS) {
+      if (fieldSource[f] === "dict" || fieldSource[f] === "ai") {
+        next[f] = undefined;
+        delete fieldSource[f];
+        changed.push(f);
+      }
+    }
+    if (next.audioUrl) {
+      next.audioUrl = undefined;
+      changed.push("audioUrl");
+    }
+    next.enrichedAt = undefined;
+    changed.push("enrichedAt");
+  }
+  const note = clean(w.note);
+  if (note !== next.note) {
+    next.note = note;
+    if (note) fieldSource.note = "user";
+    else delete fieldSource.note;
+    changed.push("note");
+  }
   const locked = new Set(card.locked);
   for (const f of OPTIONAL_FIELDS) {
     const v = clean(w[f]);
-    if (v === card[f]) continue;
+    if (v === next[f]) continue;
     next[f] = v;
+    changed.push(f);
     if (v) {
       fieldSource[f] = "user";
       locked.add(f);
@@ -63,5 +97,5 @@ export function editCard(card: Card, w: WordInput, now: number): Card {
   next.fieldSource = fieldSource;
   next.locked = [...locked];
   next.missing = OPTIONAL_FIELDS.filter((f) => !next[f]);
-  return touchCard(next, ["content"], now);
+  return touchCard(next, changed, now);
 }

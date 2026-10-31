@@ -2,6 +2,9 @@ export type CardState = "new" | "learn" | "rev";
 /** 0 = Снова, 1 = Трудно, 2 = Хорошо, 3 = Легко */
 export type Grade = 0 | 1 | 2 | 3;
 export type FieldSource = "user" | "dict" | "ai";
+/** Fields whose origin is tracked: what the user typed always beats dictionary/AI data. */
+export const SOURCED_FIELDS = ["translation", "ipa", "pos", "example", "note", "falseFriend"] as const;
+export type SourcedField = (typeof SOURCED_FIELDS)[number];
 
 /** Fields of a card that can be filled in later (by hand, a dictionary or AI). */
 export const OPTIONAL_FIELDS = ["translation", "ipa", "pos", "example"] as const;
@@ -42,7 +45,11 @@ export interface Card extends SrsFields {
   note?: string;
   falseFriend?: string;
   level?: string;
-  fieldSource: Partial<Record<OptionalField, FieldSource>>;
+  /** pronunciation recording from a dictionary */
+  audioUrl?: string;
+  /** when the card was last looked up in dictionaries (even if nothing was found) */
+  enrichedAt?: number;
+  fieldSource: Partial<Record<SourcedField, FieldSource>>;
   /** fields edited by hand: automatic enrichment never overwrites them */
   locked: OptionalField[];
   /** fields still empty, waiting for enrichment */
@@ -54,8 +61,11 @@ export interface Card extends SrsFields {
   ft?: Partial<Record<CardGroup, number>>;
 }
 
-/** content = word and its fields, srs = learning progress, deck = which deck, del = deleted flag */
-export type CardGroup = "content" | "srs" | "deck" | "del";
+/** Text fields of a card; each one keeps its own change time, so edits from different devices combine. */
+export const CONTENT_FIELDS = ["word", "translation", "ipa", "pos", "example", "note", "falseFriend", "level", "audioUrl", "enrichedAt"] as const;
+export type ContentField = (typeof CONTENT_FIELDS)[number];
+/** Change-time keys: each content field, srs = learning progress, deck, del = deleted flag; "content" is the pre-per-field fallback */
+export type CardGroup = ContentField | "content" | "srs" | "deck" | "del";
 
 export interface Review {
   id: string;
@@ -79,6 +89,10 @@ export interface Prefs {
   autoAudio: boolean;
   haptics: boolean;
   speechLang: string;
+  /** look up missing transcriptions, examples etc. in dictionaries when the server is reachable */
+  autoEnrich: boolean;
+  /** language translations are made into */
+  nativeLang: string;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -87,4 +101,6 @@ export const DEFAULT_PREFS: Prefs = {
   autoAudio: false,
   haptics: true,
   speechLang: "en-US",
+  autoEnrich: true,
+  nativeLang: "ru",
 };

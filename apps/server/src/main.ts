@@ -19,6 +19,7 @@ const app = await buildApp(cfg, db, { logger: true, setupToken });
 const timers = [
   scheduleBackups(db, cfg.backupDir, cfg.backupKeep, (m) => app.log.info(m)),
   setInterval(() => repo.purgeExpired(Date.now()), 3_600_000),
+  setInterval(() => (app as unknown as { purgeDictCache: (t: number) => void }).purgeDictCache(Date.now()), 6 * 3_600_000),
 ];
 
 if (!fs.existsSync(path.join(cfg.webDir, "index.html"))) {

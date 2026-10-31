@@ -3,6 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { startOfDay, type Card, type Deck } from "@kaytadan/core";
 import { db, updateDeck } from "../lib/db";
 import { plural, useUi } from "../lib/ui";
+import { useEnrich } from "../lib/enrich";
 import { IconDownload, IconPlus, IconSearch } from "../components/Icons";
 
 interface Props {
@@ -10,10 +11,16 @@ interface Props {
   onNewDeck: () => void;
   onEditDeck: (deck: Deck) => void;
   onImport: () => void;
+  onEnrich: () => void;
 }
 
-export function Decks({ onOpen, onNewDeck, onEditDeck, onImport }: Props) {
+export function Decks({ onOpen, onNewDeck, onEditDeck, onImport, onEnrich }: Props) {
   const { prefs } = useUi();
+  const enrich = useEnrich();
+  const enrichText = [
+    enrich.working ? `ищем «${enrich.working}»` : enrich.waiting ? `${enrich.waiting} в очереди` : "",
+    enrich.open.length ? `${enrich.open.length} ${plural(enrich.open.length, "исправление", "исправления", "исправлений")} на проверку` : "",
+  ].filter(Boolean).join(" · ");
   const decks = useLiveQuery(() => db.decks.toArray(), []);
   const cards = useLiveQuery(() => db.cards.toArray(), []);
   const dayStart = startOfDay(Date.now());
@@ -62,6 +69,15 @@ export function Decks({ onOpen, onNewDeck, onEditDeck, onImport }: Props) {
           </button>
         </div>
       </div>
+      {enrich.available && enrichText && (
+        <button className="banner" onClick={onEnrich}>
+          <span>
+            <b>Дополнение слов</b>
+            <small>{enrichText}</small>
+          </span>
+          <span className="chev" aria-hidden="true" />
+        </button>
+      )}
       <label className="search">
         <IconSearch />
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск колоды" aria-label="Поиск колоды" />

@@ -7,6 +7,8 @@ import { LANGS } from "../components/DeckSheet";
 import { AccountSection } from "../components/AccountSection";
 import type { AuthMode } from "../components/AuthSheet";
 
+const NATIVE: [string, string][] = [["ru", "Русский"], ["kk", "Казахский"], ["uk", "Украинский"], ["en", "Английский"], ["tr", "Турецкий"], ["de", "Немецкий"]];
+
 function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (v: boolean) => void }) {
   return <button className="switch" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />;
 }
@@ -77,6 +79,16 @@ export function Profile({ onAuth }: { onAuth: (mode: AuthMode) => void }) {
           <span><b>Язык озвучки по умолчанию</b><small>Для колод без своего языка</small></span>
           <select value={prefs.speechLang} onChange={(e) => set({ speechLang: e.target.value })} aria-label="Язык озвучки">
             {LANGS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
+          </select>
+        </div>
+        <div className="set-row">
+          <span><b>Дополнять слова из словарей</b><small>Транскрипция, пример, произношение — когда есть связь с сервером</small></span>
+          <Switch on={prefs.autoEnrich} label="Дополнять слова" onChange={(v) => set({ autoEnrich: v })} />
+        </div>
+        <div className="set-row">
+          <span><b>Мой язык</b><small>На него переводит ИИ, если он подключён</small></span>
+          <select value={prefs.nativeLang} onChange={(e) => set({ nativeLang: e.target.value })} aria-label="Мой язык">
+            {NATIVE.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
           </select>
         </div>
         <div className="set-row">

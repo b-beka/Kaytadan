@@ -101,6 +101,12 @@ export function UiProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Plays the dictionary recording when there is one, otherwise the device's speech synthesis. */
+export function playWord(word: string, lang: string, audioUrl?: string) {
+  if (!audioUrl) return speak(word, lang);
+  new Audio(audioUrl).play().catch(() => speak(word, lang));
+}
+
 export function speak(text: string, lang: string) {
   try {
     const u = new SpeechSynthesisUtterance(text.replace(/^to /, ""));

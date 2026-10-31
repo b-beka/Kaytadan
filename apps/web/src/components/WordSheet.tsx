@@ -3,6 +3,7 @@ import type { Card, Deck } from "@kaytadan/core";
 import { db, editCard, makeCard, setCardDeleted, touchCard, type WordInput } from "../lib/db";
 import { useUi } from "../lib/ui";
 import { LIMITS, stamp } from "../lib/clock";
+import { lookupWord, useEnrich } from "../lib/enrich";
 import { Sheet } from "./Sheet";
 
 interface Props {
@@ -24,7 +25,9 @@ export function WordSheet({ open, card, decks, defaultDeckId, onClose }: Props) 
 const empty = (): WordInput => ({ word: "", translation: "", ipa: "", pos: "", example: "", note: "" });
 
 function WordForm({ card, decks, defaultDeckId, onClose }: Omit<Props, "open">) {
-  const { toast, haptic } = useUi();
+  const { toast, haptic, prefs } = useUi();
+  const { available } = useEnrich();
+  const [looking, setLooking] = useState(false);
   const [deckId, setDeckId] = useState(card?.deckId ?? defaultDeckId ?? decks[0]?.id ?? "");
   const [f, setF] = useState<WordInput>(() =>
     card
@@ -46,8 +49,12 @@ function WordForm({ card, decks, defaultDeckId, onClose }: Omit<Props, "open">) 
     }
     const now = stamp();
     if (card) {
-      const edited = editCard(card, f, now);
-      await db.cards.put(deckId === card.deckId ? edited : touchCard({ ...edited, deckId }, ["deck"], now));
+      // start from the latest version: background fill-in may have added fields while the sheet was open
+      await db.transaction("rw", db.cards, async () => {
+        const latest = (await db.cards.get(card.id)) ?? card;
+        const edited = editCard(latest, f, now);
+        await db.cards.put(deckId === latest.deckId ? edited : touchCard({ ...edited, deckId }, ["deck"], now));
+      });
       toast("Карточка сохранена");
       onClose();
       return;
@@ -59,6 +66,27 @@ function WordForm({ card, decks, defaultDeckId, onClose }: Omit<Props, "open">) 
       setF(empty());
       wordRef.current?.focus();
     } else onClose();
+  };
+
+  // fills the empty form fields from dictionaries; the user can still edit before saving
+  const fill = async () => {
+    if (!f.word.trim()) return toast("Сначала введите слово");
+    setLooking(true);
+    try {
+      const deck = decks.find((d) => d.id === deckId);
+      const r = await lookupWord(f.word.trim(), deck?.lang ?? prefs.speechLang, prefs.nativeLang, f.translation || undefined);
+      const add: Partial<WordInput> = { ipa: r.ipa, pos: r.pos, example: r.example, note: r.meaning, translation: r.translation };
+      setF((s) => {
+        const next = { ...s };
+        for (const k of Object.keys(add) as (keyof WordInput)[]) if (add[k] && !next[k]) next[k] = add[k]!;
+        return next;
+      });
+      toast(r.typo ? `Возможно, правильно: ${r.typo}` : r.sources.length ? `Заполнено из: ${r.sources.join(", ")}` : "В словарях не нашлось");
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setLooking(false);
+    }
   };
 
   const remove = async () => {
@@ -112,7 +140,13 @@ function WordForm({ card, decks, defaultDeckId, onClose }: Omit<Props, "open">) 
         <label htmlFor="w-note">Заметка</label>
         <input id="w-note" value={f.note} onChange={set("note")} maxLength={LIMITS.text} autoComplete="off" placeholder="правило, ассоциация…" />
       </div>
-      <p className="note">Пустые поля приложение дополнит из словаря, когда подключится к вашему серверу.</p>
+      {available ? (
+        <button type="button" className="btn" style={{ minHeight: 42 }} onClick={fill} disabled={looking}>
+          {looking ? "Ищем в словарях…" : "Заполнить пустые поля из словаря"}
+        </button>
+      ) : (
+        <p className="note">Пустые поля приложение дополнит из словаря, когда подключится к вашему серверу.</p>
+      )}
       <button type="submit" className="btn primary" style={{ minHeight: 50 }}>{card ? "Сохранить" : "Добавить"}</button>
       {!card && <button type="button" className="btn" style={{ minHeight: 46 }} onClick={() => save(true)}>Добавить и ввести следующее</button>}
       {card && <button type="button" className="btn danger" style={{ minHeight: 46 }} onClick={remove}>Удалить карточку</button>}

@@ -53,6 +53,8 @@ const MIGRATIONS: string[] = [
   CREATE TABLE counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
   INSERT INTO counters (name, value) VALUES ('seq', 0);
   `,
+  // v4: shared cache of dictionary answers (found or not), so each word is fetched once for everyone
+  `CREATE TABLE dict_cache (key TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at INTEGER NOT NULL, found INTEGER NOT NULL);`,
 ];
 
 export type DB = DatabaseSync;

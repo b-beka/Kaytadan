@@ -7,6 +7,7 @@ import { seedIfFirstRun } from "./lib/seed";
 import { UiProvider } from "./lib/ui";
 import { AccountProvider } from "./lib/account";
 import { SyncProvider } from "./lib/sync";
+import { EnrichProvider } from "./lib/enrich";
 
 applyLook(loadLook());
 
@@ -18,7 +19,9 @@ seedIfFirstRun()
         <UiProvider>
           <AccountProvider>
             <SyncProvider>
-              <App />
+              <EnrichProvider>
+                <App />
+              </EnrichProvider>
             </SyncProvider>
           </AccountProvider>
         </UiProvider>

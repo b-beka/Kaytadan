@@ -401,3 +401,96 @@ describe("site", () => {
     }
   });
 });
+
+describe("dictionaries", () => {
+  const FD = [{
+    word: "serendipity", phonetic: "/ˌsɛ.ɹən.ˈdɪ.pɪ.ti/",
+    phonetics: [{ text: "/x/", audio: "https://api.dictionaryapi.dev/media/pronunciations/en/serendipity-us.mp3" }],
+    meanings: [{ partOfSpeech: "noun", definitions: [{ definition: "An unexpected fortunate discovery.", example: "Meeting her was serendipity." }] }],
+  }];
+  const WK = { kk: [{ partOfSpeech: "Interjection", definitions: [{ definition: '<a href="/wiki/hello">hello</a>' }] }] };
+  let calls: string[] = [];
+  const fakeFetch = (async (url: string | URL) => {
+    const u = String(url);
+    calls.push(u);
+    const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { "content-type": "application/json" } });
+    if (u.includes("dictionaryapi.dev")) return u.endsWith("/serendipity") ? json(FD) : json({ title: "No Definitions Found" }, 404);
+    if (u.includes("wiktionary.org")) return u.includes(encodeURIComponent("сәлем")) ? json(WK) : json({}, 404);
+    if (u.includes("/api/generate")) {
+      return json({ response: JSON.stringify({ translation: "журнал", typo: "", translationOk: false, betterTranslation: "журнал", falseFriend: "Ложный друг: не «магазин»" }) });
+    }
+    throw new Error("offline");
+  }) as typeof fetch;
+
+  async function withFetch(env: Record<string, string> = {}) {
+    await app.close();
+    db.close();
+    db = openDb(":memory:");
+    calls = [];
+    app = await buildApp(loadConfig({ WEB_DIR: "does-not-exist", ...env }), db, { now: () => clock, setupToken: SETUP, fetch: fakeFetch });
+  }
+  const lookup = (s: string, qs: string) => app.inject({ url: `/api/dict?${qs}`, headers: { cookie: `${COOKIE}=${s}` } });
+
+  it("combines sources, maps part of speech and caches for everyone", async () => {
+    await withFetch();
+    const a = await admin();
+    const r = (await lookup(a, "word=serendipity&lang=en")).json();
+    expect([r.ipa, r.pos, r.example, r.audioUrl?.endsWith("-us.mp3"), r.meaning]).toEqual(["/ˌsɛ.ɹən.ˈdɪ.pɪ.ti/", "сущ.", "Meeting her was serendipity.", true, "An unexpected fortunate discovery."]);
+    expect(r.sources).toEqual(["Free Dictionary"]);
+    expect(r.failed).toEqual([]);
+    const before = calls.length;
+    await lookup(a, "word=serendipity&lang=en");
+    expect(calls.length).toBe(before); // cached for everyone
+  });
+
+  it("reports outages instead of caching them, and pauses a failing AI", async () => {
+    await withFetch({ OLLAMA_MODEL: "qwen2.5:3b" });
+    const a = await admin();
+    const down = (async (url: string | URL) => {
+      calls.push(String(url));
+      throw new Error("connection refused");
+    }) as typeof fetch;
+    await app.close();
+    db.close();
+    db = openDb(":memory:");
+    app = await buildApp(loadConfig({ WEB_DIR: "does-not-exist", OLLAMA_MODEL: "qwen2.5:3b" }), db, { now: () => clock, setupToken: SETUP, fetch: down });
+    const s = await admin();
+    const r = (await lookup(s, "word=cat&lang=en")).json();
+    expect(r.failed).toEqual(["Free Dictionary", "Wiktionary", "ИИ"]);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM dict_cache").get() as { n: number }).n).toBe(0);
+    calls = [];
+    await lookup(s, "word=dog&lang=en");
+    expect(calls.some((u) => u.includes("/api/generate"))).toBe(false); // AI paused after the failure
+    void a;
+  });
+
+  it("uses Wiktionary for other languages and strips HTML", async () => {
+    await withFetch();
+    const a = await admin();
+    const r = (await lookup(a, `word=${encodeURIComponent("сәлем")}&lang=kk`)).json();
+    expect([r.pos, r.meaning, r.ipa]).toEqual(["межд.", "hello", undefined]);
+    expect(calls.some((u) => u.includes("dictionaryapi.dev"))).toBe(false);
+  });
+
+  it("asks the local AI only when a model is configured", async () => {
+    await withFetch();
+    const a = await admin();
+    expect((await app.inject({ url: "/api/dict/status", headers: { cookie: `${COOKIE}=${a}` } })).json().ai).toBe(false);
+    await lookup(a, "word=magazine&lang=en&tr=" + encodeURIComponent("магазин"));
+    expect(calls.some((u) => u.includes("/api/generate"))).toBe(false);
+    await withFetch({ OLLAMA_MODEL: "qwen2.5:3b" });
+    const b = await admin();
+    const r = (await lookup(b, "word=magazine&lang=en&tr=" + encodeURIComponent("магазин"))).json();
+    expect([r.translation, r.translationFix, r.falseFriend, r.typo]).toEqual(["журнал", "журнал", "Ложный друг: не «магазин»", undefined]);
+  });
+
+  it("needs an account, validates input and survives network errors", async () => {
+    await withFetch();
+    expect((await app.inject({ url: "/api/dict?word=cat&lang=en" })).statusCode).toBe(401);
+    const a = await admin();
+    expect((await lookup(a, "word=cat&lang=english")).statusCode).toBe(400);
+    expect((await lookup(a, "word=" + "x".repeat(101) + "&lang=en")).statusCode).toBe(400);
+    const r = await lookup(a, "word=unknownword&lang=en");
+    expect([r.statusCode, r.json().sources]).toEqual([200, []]);
+  });
+});

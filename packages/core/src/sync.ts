@@ -1,4 +1,4 @@
-import type { Card, CardGroup, CardState, Deck, Review } from "./types.ts";
+import { CONTENT_FIELDS, OPTIONAL_FIELDS, SOURCED_FIELDS, type Card, type CardGroup, type CardState, type Deck, type FieldSource, type OptionalField, type Review, type SourcedField } from "./types.ts";
 
 // Sync model: every record is replicated as a whole JSON object. Merging is deterministic —
 // merge(a, b) and merge(b, a) give the same result — so all devices and the server converge.
@@ -39,37 +39,55 @@ function newer<T>(ta: number, a: T, tb: number, b: T): T {
   return stableJson(b) > stableJson(a) ? b : a;
 }
 
-const CONTENT = ["word", "translation", "ipa", "pos", "example", "note", "falseFriend", "level", "fieldSource", "locked", "missing"] as const;
+/**
+ * Rank of a field version: a value the user typed (or an older value with no recorded source)
+ * outranks dictionary/AI data and empty values, whatever the times. Rank is a property of the
+ * version itself, so merging stays order-independent.
+ */
+const rank = (v: unknown, s: string | null) => (v != null && v !== "" && (s === "user" || s === null) ? 2 : 1);
+
 const SRS = ["state", "due", "interval", "ease", "reps", "lapses", "step"] as const;
 const pickFields = <K extends keyof Card>(c: Card, keys: readonly K[]) => Object.fromEntries(keys.map((k) => [k, c[k]])) as Pick<Card, K>;
 
-export function cardTimes(c: Card): Record<CardGroup, number> {
+/** Change time of one field or part; older cards fall back to their "content" time, then updatedAt. */
+export function cardTime(c: Card, key: CardGroup): number {
   const t = c.ft ?? {};
-  return { content: t.content ?? c.updatedAt, srs: t.srs ?? c.updatedAt, deck: t.deck ?? c.updatedAt, del: t.del ?? c.updatedAt };
+  const fallback = (CONTENT_FIELDS as readonly string[]).includes(key) ? (t.content ?? c.updatedAt) : c.updatedAt;
+  return t[key] ?? fallback;
 }
 
-/** Field-group merge: content, learning progress, deck and deletion each keep their newest version. */
+/**
+ * Per-field merge: every text field, the learning progress, the deck and the deleted flag
+ * each keep their newest version. A field's source and lock follow the version that won.
+ */
 export function mergeCard(a: Card, b: Card): Card {
-  const ta = cardTimes(a), tb = cardTimes(b);
-  const content = newer(ta.content, pickFields(a, CONTENT), tb.content, pickFields(b, CONTENT));
-  const srs = newer(ta.srs, pickFields(a, SRS), tb.srs, pickFields(b, SRS));
-  const deckId = newer(ta.deck, a.deckId, tb.deck, b.deckId);
-  const deleted = newer(ta.del, !!a.deleted, tb.del, !!b.deleted);
-  const out: Card = {
-    ...a,
-    ...content,
-    ...srs,
+  const out: Card = { ...a, fieldSource: {}, locked: [] };
+  const ft: Partial<Record<CardGroup, number>> = {};
+  for (const f of CONTENT_FIELDS) {
+    const ta = cardTime(a, f), tb = cardTime(b, f);
+    const sourced = (SOURCED_FIELDS as readonly string[]).includes(f);
+    const va = { v: a[f] ?? null, s: sourced ? (a.fieldSource?.[f as SourcedField] ?? null) : "user", l: a.locked?.includes(f as OptionalField) };
+    const vb = { v: b[f] ?? null, s: sourced ? (b.fieldSource?.[f as SourcedField] ?? null) : "user", l: b.locked?.includes(f as OptionalField) };
+    const ra = rank(va.v, va.s), rb = rank(vb.v, vb.s);
+    const winner = ra !== rb ? (rb > ra ? vb : va) : newer(ta, va, tb, vb);
+    (out as unknown as Record<string, unknown>)[f] = winner.v ?? undefined;
+    if (sourced && winner.s && winner.v != null) out.fieldSource[f as SourcedField] = winner.s as FieldSource;
+    if ((OPTIONAL_FIELDS as readonly string[]).includes(f) && winner.l) out.locked.push(f as OptionalField);
+    ft[f] = Math.max(ta, tb);
+  }
+  for (const k of ["srs", "deck", "del"] as const) ft[k] = Math.max(cardTime(a, k), cardTime(b, k));
+  ft.content = Math.max(cardTime(a, "content"), cardTime(b, "content"));
+  const srs = newer(cardTime(a, "srs"), pickFields(a, SRS), cardTime(b, "srs"), pickFields(b, SRS));
+  const deckId = newer(cardTime(a, "deck"), a.deckId, cardTime(b, "deck"), b.deckId);
+  const deleted = newer(cardTime(a, "del"), !!a.deleted, cardTime(b, "del"), !!b.deleted);
+  Object.assign(out, srs, {
     deckId,
     deleted: deleted || undefined,
     createdAt: Math.min(a.createdAt, b.createdAt),
     updatedAt: Math.max(a.updatedAt, b.updatedAt),
-    ft: {
-      content: Math.max(ta.content, tb.content),
-      srs: Math.max(ta.srs, tb.srs),
-      deck: Math.max(ta.deck, tb.deck),
-      del: Math.max(ta.del, tb.del),
-    },
-  };
+    missing: OPTIONAL_FIELDS.filter((f) => !out[f]),
+    ft,
+  });
   for (const k of Object.keys(out) as (keyof Card)[]) if (out[k] === undefined) delete out[k];
   return out;
 }
