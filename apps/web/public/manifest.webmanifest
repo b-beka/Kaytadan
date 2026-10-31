@@ -1,17 +1,32 @@
 {
+  "id": "/",
   "name": "Kaytadan",
   "short_name": "Kaytadan",
   "description": "Карточки для слов с интервальным повторением",
   "lang": "ru",
-  "start_url": "/",
+  "dir": "ltr",
+  "start_url": "/?source=app",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#e8ecf2",
-  "theme_color": "#2c4fa3",
+  "orientation": "any",
+  "background_color": "#f4f4f2",
+  "theme_color": "#23395d",
+  "categories": ["education", "productivity"],
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
-  ]
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Учить", "short_name": "Учить", "url": "/?tab=study", "icons": [{ "src": "/icon-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Добавить слово", "short_name": "Добавить", "url": "/?action=add", "icons": [{ "src": "/icon-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Колоды", "short_name": "Колоды", "url": "/?tab=decks", "icons": [{ "src": "/icon-96.png", "sizes": "96x96", "type": "image/png" }] }
+  ],
+  "share_target": {
+    "action": "/share",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  }
 }

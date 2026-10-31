@@ -9,22 +9,24 @@ import { Sheet } from "./Sheet";
 interface Props {
   open: boolean;
   card?: Card;
+  /** prefilled word for a new card (e.g. shared from another app) */
+  initialWord?: string;
   decks: Deck[];
   defaultDeckId?: string;
   onClose: () => void;
 }
 
-export function WordSheet({ open, card, decks, defaultDeckId, onClose }: Props) {
+export function WordSheet({ open, card, initialWord, decks, defaultDeckId, onClose }: Props) {
   return (
     <Sheet open={open} title={card ? "Карточка" : "Новое слово"} onClose={onClose}>
-      <WordForm key={card?.id ?? "new"} card={card} decks={decks} defaultDeckId={defaultDeckId} onClose={onClose} />
+      <WordForm key={card?.id ?? `new:${initialWord ?? ""}`} card={card} initialWord={initialWord} decks={decks} defaultDeckId={defaultDeckId} onClose={onClose} />
     </Sheet>
   );
 }
 
 const empty = (): WordInput => ({ word: "", translation: "", ipa: "", pos: "", example: "", note: "" });
 
-function WordForm({ card, decks, defaultDeckId, onClose }: Omit<Props, "open">) {
+function WordForm({ card, initialWord, decks, defaultDeckId, onClose }: Omit<Props, "open">) {
   const { toast, haptic, prefs } = useUi();
   const { available } = useEnrich();
   const [looking, setLooking] = useState(false);
@@ -32,7 +34,7 @@ function WordForm({ card, decks, defaultDeckId, onClose }: Omit<Props, "open">) 
   const [f, setF] = useState<WordInput>(() =>
     card
       ? { word: card.word, translation: card.translation ?? "", ipa: card.ipa ?? "", pos: card.pos ?? "", example: card.example ?? "", note: card.note ?? "" }
-      : empty(),
+      : { ...empty(), word: initialWord ?? "" },
   );
   const wordRef = useRef<HTMLInputElement>(null);
   const set = (k: keyof WordInput) => (e: React.ChangeEvent<HTMLInputElement>) => setF((s) => ({ ...s, [k]: e.target.value }));

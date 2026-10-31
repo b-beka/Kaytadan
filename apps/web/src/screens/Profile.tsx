@@ -5,6 +5,7 @@ import { useUi } from "../lib/ui";
 import { LookPanel } from "../components/LookPanel";
 import { LANGS } from "../components/DeckSheet";
 import { AccountSection } from "../components/AccountSection";
+import { InstallSection } from "../components/InstallSection";
 import type { AuthMode } from "../components/AuthSheet";
 
 const NATIVE: [string, string][] = [["ru", "Русский"], ["kk", "Казахский"], ["uk", "Украинский"], ["en", "Английский"], ["tr", "Турецкий"], ["de", "Немецкий"]];
@@ -96,6 +97,8 @@ export function Profile({ onAuth }: { onAuth: (mode: AuthMode) => void }) {
           <Switch on={prefs.haptics} label="Вибрация" onChange={(v) => set({ haptics: v })} />
         </div>
       </div>
+
+      <InstallSection />
 
       <div className="label group-title">Оформление</div>
       <LookPanel />

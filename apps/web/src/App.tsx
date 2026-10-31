@@ -12,13 +12,20 @@ import { ImportSheet } from "./components/ImportSheet";
 import { DeckSheet } from "./components/DeckSheet";
 import { AuthSheet, type AuthRequest } from "./components/AuthSheet";
 import { EnrichSheet } from "./components/EnrichSheet";
+import { applyUpdate, onPwaChange, updateReady } from "./lib/pwa";
 import { IconCards, IconChart, IconDecks, IconPlus, IconUser } from "./components/Icons";
 
 type Tab = "study" | "decks" | "stats" | "me";
+
+/** Text shared from another app → a candidate word: the first line, without quotes or links, kept short. */
+function sharedWord(text: string): string {
+  const line = text.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !/^https?:\/\//i.test(l)) ?? "";
+  return line.replace(/^["«“„'(]+|["»”'),.;:!?]+$/g, "").slice(0, 100);
+}
 const DECK_KEY = "kaytadan-deck";
 
 export function App() {
-  const { haptic } = useUi();
+  const { haptic, toast } = useUi();
   const [tab, setTab] = useState<Tab>("study");
   const [deckId, setDeckIdState] = useState<string | null>(() => {
     try {
@@ -27,7 +34,7 @@ export function App() {
       return null;
     }
   });
-  const [wordSheet, setWordSheet] = useState<{ card?: Card } | null>(null);
+  const [wordSheet, setWordSheet] = useState<{ card?: Card; word?: string } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [deckSheet, setDeckSheet] = useState<{ deck?: Deck } | null>(null);
   const [auth, setAuth] = useState<AuthRequest | null>(null);
@@ -35,16 +42,35 @@ export function App() {
 
   // Links from the admin: #invite=CODE opens registration, #reset=TOKEN opens the new-password form.
   // The secret is after "#", so it never reaches the server; we also remove it from the address bar.
+  // App shortcuts (?tab=…, ?action=add) and "Share → Kaytadan" (/share?text=…) arrive as normal URLs.
   useEffect(() => {
-    const p = new URLSearchParams(location.hash.slice(1));
-    const invite = p.get("invite"), reset = p.get("reset");
-    if (invite) setAuth({ mode: "register", invite });
-    else if (reset) setAuth({ mode: "reset", token: reset });
-    if (invite || reset) {
+    const h = new URLSearchParams(location.hash.slice(1));
+    const q = new URLSearchParams(location.search);
+    const invite = h.get("invite"), reset = h.get("reset");
+    if (invite) {
+      setAuth({ mode: "register", invite });
       setTab("me");
-      history.replaceState(null, "", location.pathname + location.search);
+    } else if (reset) {
+      setAuth({ mode: "reset", token: reset });
+      setTab("me");
     }
+    const t = q.get("tab");
+    if (t === "study" || t === "decks" || t === "stats" || t === "me") setTab(t);
+    if (q.get("action") === "add") setWordSheet({});
+    if (location.pathname === "/share") {
+      setWordSheet({ word: sharedWord(q.get("text") || q.get("title") || "") });
+    }
+    if (invite || reset || q.size || location.pathname !== "/") history.replaceState(null, "", "/");
   }, []);
+
+  // a new version was downloaded in the background: offer to switch to it
+  useEffect(
+    () =>
+      onPwaChange(() => {
+        if (updateReady()) toast("Доступна новая версия приложения", { label: "Обновить", run: applyUpdate }, 0);
+      }),
+    [toast],
+  );
 
   const allDecks = useLiveQuery(() => db.decks.toArray(), []);
   const decks = (allDecks ?? []).filter((d) => !d.deleted && !d.archived).sort((a, b) => a.createdAt - b.createdAt);
@@ -110,7 +136,7 @@ export function App() {
         {tabs2.map(tabBtn)}
       </nav>
 
-      <WordSheet open={!!wordSheet} card={wordSheet?.card} decks={decks} defaultDeckId={current?.id} onClose={() => setWordSheet(null)} />
+      <WordSheet open={!!wordSheet} card={wordSheet?.card} initialWord={wordSheet?.word} decks={decks} defaultDeckId={current?.id} onClose={() => setWordSheet(null)} />
       <ImportSheet open={importOpen} decks={decks} onClose={() => setImportOpen(false)} onDone={(id) => { pickDeck(id); setTab("decks"); }} />
       <AuthSheet request={auth} onClose={() => setAuth(null)} />
       <EnrichSheet open={enrichOpen} onClose={() => setEnrichOpen(false)} />

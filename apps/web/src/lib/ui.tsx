@@ -13,7 +13,8 @@ interface ToastState {
 }
 
 interface Ui {
-  toast: (msg: string, action?: { label: string; run: () => void }) => void;
+  /** ms = how long it stays; 0 keeps it until the action is used */
+  toast: (msg: string, action?: { label: string; run: () => void }, ms?: number) => void;
   haptic: (ms?: number) => void;
   prefs: Prefs;
   look: Look;
@@ -56,10 +57,10 @@ export function UiProvider({ children }: { children: ReactNode }) {
   }, [storedLook]);
   const prefs: Prefs = { ...DEFAULT_PREFS, ...((stored?.value as Partial<Prefs>) ?? {}) };
 
-  const toast = useCallback<Ui["toast"]>((msg, action) => {
+  const toast = useCallback<Ui["toast"]>((msg, action, ms = 3400) => {
     setToastState({ msg, action, key: Date.now() });
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setToastState(null), 3400);
+    if (ms > 0) timer.current = window.setTimeout(() => setToastState(null), ms);
   }, []);
 
   const haptic = (ms = 10) => {

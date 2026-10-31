@@ -8,8 +8,10 @@ import { UiProvider } from "./lib/ui";
 import { AccountProvider } from "./lib/account";
 import { SyncProvider } from "./lib/sync";
 import { EnrichProvider } from "./lib/enrich";
+import { initPwa } from "./lib/pwa";
 
 applyLook(loadLook());
+initPwa();
 
 seedIfFirstRun()
   .catch((e) => console.error("seed failed", e))
@@ -29,6 +31,3 @@ seedIfFirstRun()
     );
   });
 
-if ("serviceWorker" in navigator && import.meta.env.PROD) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
-}
