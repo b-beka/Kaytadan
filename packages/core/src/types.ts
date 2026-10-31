@@ -32,7 +32,13 @@ export interface SrsFields {
   lapses: number;
   /** index of the current learning step */
   step: number;
+  /** FSRS memory model (set once a card is answered with FSRS) */
+  stability?: number;
+  difficulty?: number;
+  lastReview?: number;
 }
+
+export type Algorithm = "fsrs" | "sm2";
 
 export interface Card extends SrsFields {
   id: string;
@@ -97,6 +103,8 @@ export interface Prefs {
   autoEnrich: boolean;
   /** language translations are made into */
   nativeLang: string;
+  /** scheduling algorithm */
+  algorithm: Algorithm;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -107,4 +115,5 @@ export const DEFAULT_PREFS: Prefs = {
   speechLang: "en-US",
   autoEnrich: true,
   nativeLang: "ru",
+  algorithm: "fsrs",
 };

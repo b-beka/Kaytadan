@@ -90,8 +90,8 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }
     haptic(8);
   };
   const onAnswer = async (card: Card, g: Grade) => {
-    const minutes = preview(card, Date.now())[g];
-    const u = await answer(card, g);
+    const minutes = preview(card, Date.now(), prefs.algorithm)[g];
+    const u = await answer(card, g, prefs.algorithm);
     setUndos((s) => [...s, u]);
     setNow(Date.now());
     toast(`${GRADES[g].n} — следующий показ через ${formatInterval(minutes)}`, { label: "Отменить", run: () => undo(u) });
@@ -218,7 +218,8 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, hint, onCloseHint, 
   const flying = useRef(false);
   const drag = useRef({ x0: 0, y0: 0, dx: 0, dy: 0, active: false, armed: -1 as Grade | -1 });
   const showTr = reverse && !!card.translation;
-  const intervals = preview(card, Date.now());
+  const { prefs } = useUi();
+  const intervals = preview(card, Date.now(), prefs.algorithm);
 
   useEffect(() => {
     if (autoAudio) playWord(card.word, lang, card.audioUrl);
@@ -396,6 +397,10 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, hint, onCloseHint, 
             </div>
           </div>
         </div>
+      </div>
+      {/* read aloud by screen readers when the card turns over */}
+      <div className="sr-only" aria-live="polite">
+        {flipped ? `Ответ: ${showTr ? card.word : (card.translation ?? "перевода нет")}${card.example ? `. Пример: ${card.example}` : ""}` : ""}
       </div>
       {hint && (
         <div className="hintbar">

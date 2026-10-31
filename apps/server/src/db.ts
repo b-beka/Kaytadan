@@ -64,6 +64,17 @@ const MIGRATIONS: string[] = [
     created_at INTEGER NOT NULL,
     PRIMARY KEY (user_id, hash)
   );`,
+  // v6: devices subscribed to daily reminders (time "HH:MM" in their time zone)
+  `CREATE TABLE push_subs (
+    endpoint TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    time TEXT NOT NULL,
+    tz TEXT NOT NULL,
+    last_day TEXT,
+    created_at INTEGER NOT NULL
+  );`,
 ];
 
 export type DB = DatabaseSync;

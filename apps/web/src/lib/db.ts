@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import { DEFAULT_PREFS, OPTIONAL_FIELDS, schedule, touchCard, uid, type Card, type Deck, type Grade, type Prefs, type Review, type Suggestion } from "@kaytadan/core";
+import { DEFAULT_PREFS, OPTIONAL_FIELDS, schedule, touchCard, uid, type Algorithm, type Card, type Deck, type Grade, type Prefs, type Review, type Suggestion } from "@kaytadan/core";
 import { stamp } from "./clock";
 import type { MediaRow } from "./media";
 
@@ -64,10 +64,10 @@ export interface AnswerUndo {
   reviewId: string;
 }
 
-export async function answer(card: Card, grade: Grade): Promise<AnswerUndo> {
+export async function answer(card: Card, grade: Grade, algorithm: Algorithm = "fsrs"): Promise<AnswerUndo> {
   const now = Date.now(); // real time: drives learning intervals
   const at = stamp(); // sync stamp
-  const next = schedule(card, grade, now);
+  const next = schedule(card, grade, now, algorithm);
   const reviewId = uid();
   await db.transaction("rw", db.cards, db.reviews, async () => {
     await db.cards.put(touchCard({ ...card, ...next }, ["srs"], at));
@@ -96,7 +96,10 @@ export async function undoAnswer(u: AnswerUndo) {
     await db.reviews.update(u.reviewId, { deleted: true, updatedAt: now });
   });
 }
-const pickSrs = (c: Card) => ({ state: c.state, due: c.due, interval: c.interval, ease: c.ease, reps: c.reps, lapses: c.lapses, step: c.step });
+const pickSrs = (c: Card) => ({
+  state: c.state, due: c.due, interval: c.interval, ease: c.ease, reps: c.reps, lapses: c.lapses, step: c.step,
+  stability: c.stability, difficulty: c.difficulty, lastReview: c.lastReview,
+});
 
 /** Soft-deletes or restores a card; the change syncs like any other edit. */
 export async function setCardDeleted(id: string, deleted: boolean) {

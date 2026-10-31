@@ -46,7 +46,7 @@ function newer<T>(ta: number, a: T, tb: number, b: T): T {
  */
 const rank = (v: unknown, s: string | null) => (v != null && v !== "" && (s === "user" || s === null) ? 2 : 1);
 
-const SRS = ["state", "due", "interval", "ease", "reps", "lapses", "step"] as const;
+const SRS = ["state", "due", "interval", "ease", "reps", "lapses", "step", "stability", "difficulty", "lastReview"] as const;
 const pickFields = <K extends keyof Card>(c: Card, keys: readonly K[]) => Object.fromEntries(keys.map((k) => [k, c[k]])) as Pick<Card, K>;
 
 /** Change time of one field or part; older cards fall back to their "content" time, then updatedAt. */

@@ -6,6 +6,7 @@ import { LookPanel } from "../components/LookPanel";
 import { LANGS } from "../components/DeckSheet";
 import { AccountSection } from "../components/AccountSection";
 import { InstallSection } from "../components/InstallSection";
+import { ReminderRow } from "../components/ReminderRow";
 import type { AuthMode } from "../components/AuthSheet";
 
 const NATIVE: [string, string][] = [["ru", "Русский"], ["kk", "Казахский"], ["uk", "Украинский"], ["en", "Английский"], ["tr", "Турецкий"], ["de", "Немецкий"]];
@@ -69,6 +70,13 @@ export function Profile({ onAuth }: { onAuth: (mode: AuthMode) => void }) {
           </span>
         </div>
         <div className="set-row">
+          <span><b>Алгоритм повторений</b><small>{prefs.algorithm === "fsrs" ? "FSRS — точнее, меньше лишних повторений" : "SM-2 — классический, как в старом Anki"}</small></span>
+          <select value={prefs.algorithm} onChange={(e) => set({ algorithm: e.target.value as "fsrs" | "sm2" })} aria-label="Алгоритм повторений">
+            <option value="fsrs">FSRS</option>
+            <option value="sm2">SM-2</option>
+          </select>
+        </div>
+        <div className="set-row">
           <span><b>Обратные карточки</b><small>Сначала перевод, вспомнить слово</small></span>
           <Switch on={prefs.reverse} label="Обратные карточки" onChange={(v) => set({ reverse: v })} />
         </div>
@@ -92,6 +100,7 @@ export function Profile({ onAuth }: { onAuth: (mode: AuthMode) => void }) {
             {NATIVE.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
           </select>
         </div>
+        <ReminderRow />
         <div className="set-row">
           <span><b>Вибрация при свайпе</b><small>На телефонах с Android</small></span>
           <Switch on={prefs.haptics} label="Вибрация" onChange={(v) => set({ haptics: v })} />

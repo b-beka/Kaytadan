@@ -11,6 +11,7 @@ import { BusyError, dummyHash, hashPassword, safeEqual, verifyPassword } from ".
 import { makeSync, MAX_RECORDS_PER_USER } from "./sync.ts";
 import { makeDict } from "./dict.ts";
 import { makeMedia, MEDIA_MAX_BYTES, MEDIA_TYPES, isHash } from "./media.ts";
+import { makePush, validTz, type PushSend, type PushSub } from "./push.ts";
 import { isValidRecord, SYNC_KINDS, type SyncChange } from "@kaytadan/core";
 
 declare module "fastify" {
@@ -64,6 +65,8 @@ export interface AppOptions {
   setupToken?: string;
   /** network access for dictionaries (replaced in tests) */
   fetch?: typeof fetch;
+  /** push delivery (replaced in tests) */
+  pushSend?: PushSend;
 }
 
 const IP_LITERAL = /^(\d{1,3}(\.\d{1,3}){3}|\[?[0-9a-f:]+\]?)$/i;
@@ -74,6 +77,7 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   const sync = makeSync(db);
   const dict = makeDict(db, { fetch: opts.fetch ?? fetch, ollamaUrl: cfg.ollamaUrl, ollamaModel: cfg.ollamaModel });
   const media = makeMedia(db, cfg.mediaDir, cfg.mediaQuotaBytes);
+  const push = makePush(db, cfg.dataDir, cfg.publicUrl ?? "mailto:kaytadan@localhost", opts.pushSend);
   const app = Fastify({
     trustProxy: ["127.0.0.1", "::1"],
     bodyLimit: 64 * 1024,
@@ -414,6 +418,37 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
       .header("Cache-Control", "private, max-age=31536000, immutable");
     return reply.send(fs.createReadStream(f.path));
   });
+
+  /* ---------- Reminders ---------- */
+  app.get("/api/push/key", async (req) => {
+    needUser(req);
+    return { key: push.publicKey };
+  });
+
+  const subSchema = {
+    type: "object", additionalProperties: false, required: ["endpoint", "keys"],
+    properties: {
+      endpoint: { type: "string", pattern: "^https://", maxLength: 1000 },
+      expirationTime: { type: ["number", "null"] },
+      keys: { type: "object", additionalProperties: false, required: ["p256dh", "auth"], properties: { p256dh: str(10, 200), auth: str(10, 100) } },
+    },
+  };
+  app.post<{ Body: { sub: PushSub; time: string; tz: string } }>(
+    "/api/push/subscribe",
+    { schema: body({ sub: subSchema, time: { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" }, tz: str(1, 64) }, ["sub", "time", "tz"]) },
+    async (req) => {
+      const u = needUser(req);
+      if (!validTz(req.body.tz)) throw new HttpError(400, "Неизвестный часовой пояс");
+      push.subscribe(u.id, req.body.sub, req.body.time, req.body.tz, now());
+      return { ok: true };
+    },
+  );
+  app.post<{ Body: { endpoint: string } }>("/api/push/unsubscribe", { schema: body({ endpoint: str(1, 1000) }, ["endpoint"]) }, async (req) => {
+    push.unsubscribe(needUser(req).id, req.body.endpoint);
+    return { ok: true };
+  });
+  app.post("/api/push/test", { ...strict }, async (req) => ({ sent: await push.test(needUser(req).id) }));
+  app.decorate("pushTick", (t: number) => push.tick(t));
 
   /* ---------- Admin ---------- */
   app.get("/api/admin/users", async (req) => {

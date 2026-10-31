@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "fflate": "^0.8.3",
-    "fzstd": "^0.1.1"
+    "fzstd": "^0.1.1",
+    "ts-fsrs": "^6.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6"

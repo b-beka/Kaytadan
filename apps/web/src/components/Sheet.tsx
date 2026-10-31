@@ -11,13 +11,25 @@ interface Props {
 /** Bottom sheet: closes by the ✕ button, the backdrop, Escape, or dragging the handle down. */
 export function Sheet({ open, title, onClose, children }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  // parents pass a new onClose on every render; keep the latest without re-running the effect
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // screen readers: remember where focus was, move it into the panel, give it back on close
+    const before = document.activeElement as HTMLElement | null;
+    const t = window.setTimeout(() => {
+      if (!ref.current?.contains(document.activeElement)) ref.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
+    }, 320);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("keydown", onKey);
+      before?.focus?.({ preventScroll: true });
+    };
+  }, [open]);
 
   const onGrab = (e: React.PointerEvent<HTMLDivElement>) => {
     const sheet = ref.current;
@@ -47,7 +59,7 @@ export function Sheet({ open, title, onClose, children }: Props) {
   return (
     <>
       <div className={`backdrop ${open ? "open" : ""}`} onClick={onClose} />
-      <div ref={ref} className={`sheet ${open ? "open" : ""}`} role="dialog" aria-label={title} aria-hidden={!open} inert={!open}>
+      <div ref={ref} className={`sheet ${open ? "open" : ""}`} role="dialog" aria-modal="true" aria-label={title} aria-hidden={!open} inert={!open}>
         <div className="grab" onPointerDown={onGrab} />
         <div className="sheet-head">
           <h3>{title}</h3>

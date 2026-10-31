@@ -1,4 +1,5 @@
-import type { Card, Grade, SrsFields } from "./types.ts";
+import type { Algorithm, Card, Grade, SrsFields } from "./types.ts";
+import { scheduleFsrs } from "./fsrs.ts";
 
 // SM-2 with Anki-style learning steps.
 export const LEARN_STEPS_MIN = [1, 10];
@@ -14,7 +15,12 @@ export function newSrs(now: number): SrsFields {
 }
 
 /** Returns the card's new SRS fields after answering with `grade` at `now`. */
-export function schedule(card: SrsFields, grade: Grade, now: number): SrsFields {
+export function schedule(card: SrsFields, grade: Grade, now: number, algorithm: Algorithm = "sm2"): SrsFields {
+  if (algorithm === "fsrs") return scheduleFsrs(card, grade, now);
+  return scheduleSm2(card, grade, now);
+}
+
+function scheduleSm2(card: SrsFields, grade: Grade, now: number): SrsFields {
   const next: SrsFields = { ...card, reps: card.reps + 1 };
 
   if (card.state === "rev") {
@@ -68,8 +74,8 @@ export function schedule(card: SrsFields, grade: Grade, now: number): SrsFields 
 }
 
 /** Minutes until the next show for each of the four grades. */
-export function preview(card: SrsFields, now: number): [number, number, number, number] {
-  return ([0, 1, 2, 3] as Grade[]).map((g) => (schedule(card, g, now).due - now) / MIN) as [
+export function preview(card: SrsFields, now: number, algorithm: Algorithm = "sm2"): [number, number, number, number] {
+  return ([0, 1, 2, 3] as Grade[]).map((g) => (schedule(card, g, now, algorithm).due - now) / MIN) as [
     number,
     number,
     number,

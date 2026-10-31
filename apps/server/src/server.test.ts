@@ -574,3 +574,42 @@ describe("media cleanup", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe("reminders", () => {
+  it("sends once at the chosen local time, not after studying, and drops dead subscriptions", async () => {
+    const sent: string[] = [];
+    let gone = false;
+    const fake = (async (sub: { endpoint: string }) => {
+      if (gone) throw Object.assign(new Error("gone"), { statusCode: 410 });
+      sent.push(sub.endpoint);
+      return { statusCode: 201 };
+    }) as never;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kt-push-"));
+    await app.close();
+    db.close();
+    db = openDb(":memory:");
+    app = await buildApp(loadConfig({ WEB_DIR: "does-not-exist", DATA_DIR: dir }), db, { now: () => clock, setupToken: SETUP, pushSend: fake });
+    const a = await admin();
+    const sub = { endpoint: "https://push.example/abc", keys: { p256dh: "p256dh-key-xxxxxxxx", auth: "auth-key-xx" } };
+    // Almaty is UTC+5: 20:00 local = 15:00 UTC
+    const at = (h: number, m = 0, day = 5) => Date.UTC(2026, 10, day, h, m);
+    expect((await post("/api/push/subscribe", { sub, time: "20:00", tz: "Mars/Olympus" }, a)).statusCode).toBe(400);
+    expect((await post("/api/push/subscribe", { sub, time: "25:00", tz: "Asia/Almaty" }, a)).statusCode).toBe(400);
+    expect((await post("/api/push/subscribe", { sub, time: "20:00", tz: "Asia/Almaty" }, a)).statusCode).toBe(200);
+    const tick = (app as unknown as { pushTick: (t: number) => Promise<number> }).pushTick;
+    expect(await tick(at(14, 59))).toBe(0);
+    expect(await tick(at(15, 0))).toBe(1);
+    expect(await tick(at(15, 0))).toBe(0); // once a day
+    // next day the user studied in the morning: no reminder
+    const rev = { id: "r1", cardId: "c1", deckId: "d1", grade: 2, at: at(4, 0, 6), interval: 1, ease: 2.5, state: "new", updatedAt: at(4, 0, 6) };
+    await app.inject({ method: "POST", url: "/api/sync", payload: { since: 0, changes: [{ kind: "review", id: "r1", data: rev }] }, headers: { cookie: `${COOKIE}=${a}` } });
+    expect(await tick(at(15, 0, 6))).toBe(0);
+    // the browser dropped the subscription
+    gone = true;
+    expect(await tick(at(15, 0, 7))).toBe(0);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM push_subs").get() as { n: number }).n).toBe(0);
+    expect(fs.existsSync(path.join(dir, "vapid.json"))).toBe(true);
+    expect(sent).toEqual(["https://push.example/abc"]);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+});

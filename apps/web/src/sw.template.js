@@ -51,3 +51,26 @@ self.addEventListener("fetch", (e) => {
     }),
   );
 });
+
+// Daily reminder from the own server
+self.addEventListener("push", (e) => {
+  let msg = { title: "Kaytadan", body: "Пора повторить слова", url: "/?tab=study" };
+  try {
+    msg = { ...msg, ...e.data.json() };
+  } catch {
+    /* plain or empty payload */
+  }
+  e.waitUntil(self.registration.showNotification(msg.title, { body: msg.body, icon: "/icon-192.png", badge: "/icon-96.png", tag: "kaytadan-reminder", data: { url: msg.url } }));
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = e.notification.data?.url || "/";
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const open = list.find((c) => new URL(c.url).origin === self.location.origin);
+      if (open) return open.focus().then((c) => c.navigate(url));
+      return self.clients.openWindow(url);
+    }),
+  );
+});
