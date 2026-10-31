@@ -1,6 +1,7 @@
 import Dexie, { type Table } from "dexie";
 import { DEFAULT_PREFS, OPTIONAL_FIELDS, schedule, touchCard, uid, type Card, type Deck, type Grade, type Prefs, type Review, type Suggestion } from "@kaytadan/core";
 import { stamp } from "./clock";
+import type { MediaRow } from "./media";
 
 export interface KV {
   key: string;
@@ -16,6 +17,8 @@ class KaytadanDB extends Dexie {
   kv!: Table<KV, string>;
   /** dictionary/AI suggestions waiting for the user (kept on this device only) */
   suggestions!: Table<Suggestion, string>;
+  /** pictures and recordings (e.g. from Anki decks), by SHA-256 */
+  media!: Table<MediaRow, string>;
   constructor() {
     super("kaytadan");
     this.version(1).stores({
@@ -49,6 +52,7 @@ class KaytadanDB extends Dexie {
         });
       });
     this.version(4).stores({ suggestions: "id, cardId, status" });
+    this.version(5).stores({ media: "id, uploaded" });
   }
 }
 

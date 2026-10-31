@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp, COOKIE } from "./app.ts";
 import { loadConfig } from "./config.ts";
@@ -492,5 +493,84 @@ describe("dictionaries", () => {
     expect((await lookup(a, "word=" + "x".repeat(101) + "&lang=en")).statusCode).toBe(400);
     const r = await lookup(a, "word=unknownword&lang=en");
     expect([r.statusCode, r.json().sources]).toEqual([200, []]);
+  });
+});
+
+describe("media", () => {
+  const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+  let dir = "";
+  async function withMedia(env: Record<string, string> = {}) {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "kt-media-"));
+    await app.close();
+    db.close();
+    await make({ MEDIA_DIR: dir, ...env });
+  }
+  const put = (s: string, hash: string, body: Buffer, type = "image/png") =>
+    app.inject({ method: "PUT", url: `/api/media/${hash}`, payload: body, headers: { cookie: `${COOKIE}=${s}`, "content-type": type } });
+  const getMedia = (s: string, hash: string) => app.inject({ url: `/api/media/${hash}`, headers: { cookie: `${COOKIE}=${s}` } });
+
+  it("uploads once, serves it back safely, and reports what is missing", async () => {
+    await withMedia();
+    const a = await admin();
+    const h = sha(png);
+    expect((await post("/api/media/missing", { hashes: [h, h] }, a)).json().missing).toEqual([h]);
+    expect((await put(a, h, png)).statusCode).toBe(200);
+    expect((await put(a, h, png)).statusCode).toBe(200); // repeat is fine
+    expect((await post("/api/media/missing", { hashes: [h] }, a)).json().missing).toEqual([]);
+    const res = await getMedia(a, h);
+    expect([res.statusCode, res.headers["content-type"], res.rawPayload.equals(png)]).toEqual([200, "image/png", true]);
+    expect(res.headers["content-security-policy"]).toContain("sandbox");
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("checks the hash, the type and the quota", async () => {
+    await withMedia({ MEDIA_QUOTA_MB: "0.00001" }); // ~10 bytes
+    const a = await admin();
+    expect((await put(a, sha(Buffer.from("other")), png)).statusCode).toBe(400);
+    const svg = Buffer.from("<svg onload=alert(1)>");
+    expect((await put(a, sha(svg), svg, "image/svg+xml")).statusCode).toBe(415);
+    const html = Buffer.from("<script>");
+    expect((await put(a, sha(html), html, "text/html")).statusCode).toBe(415);
+    const big = Buffer.alloc(64, 1);
+    expect((await put(a, sha(big), big)).statusCode).toBe(413);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("other accounts can't read your files without uploading them", async () => {
+    await withMedia();
+    const a = await admin();
+    const h = sha(png);
+    await put(a, h, png);
+    const code = await invite(a);
+    const b = sessionOf(await post("/api/auth/register", { login: "bek", password: "password1", invite: code }));
+    expect((await getMedia(b, h)).statusCode).toBe(404);
+    expect((await getMedia(b, "../../etc/passwd")).statusCode).toBe(404);
+    expect((await app.inject({ url: `/api/media/${h}` })).statusCode).toBe(401);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe("media cleanup", () => {
+  it("frees unused files after the grace period and removes files of deleted accounts", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kt-gc-"));
+    await app.close();
+    db.close();
+    await make({ MEDIA_DIR: dir });
+    const a = await admin();
+    const used = Buffer.from([0x89, 0x50, 0x4e, 0x47, 9]), unused = Buffer.from([0x89, 0x50, 0x4e, 0x47, 8]);
+    const h = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+    for (const b of [used, unused]) await app.inject({ method: "PUT", url: `/api/media/${h(b)}`, payload: b, headers: { cookie: `${COOKIE}=${a}`, "content-type": "image/png" } });
+    const card = { ...makeCard("d1", { word: "cat" }, clock), id: "c1", image: `media:${h(used)}` };
+    await app.inject({ method: "POST", url: "/api/sync", payload: { since: 0, changes: [{ kind: "card", id: "c1", data: card }] }, headers: { cookie: `${COOKIE}=${a}` } });
+    const gc = (app as unknown as { collectMediaGarbage: (t: number) => { forgotten: number; deleted: number } }).collectMediaGarbage;
+    expect(gc(clock)).toEqual({ forgotten: 0, deleted: 0 }); // still within the grace period
+    expect(gc(clock + 31 * 86_400_000)).toEqual({ forgotten: 1, deleted: 1 });
+    expect(fs.existsSync(path.join(dir, h(used)))).toBe(true);
+    expect(fs.existsSync(path.join(dir, h(unused)))).toBe(false);
+    // the account goes away: its rows cascade, the file is removed on the next run
+    db.exec("DELETE FROM users");
+    expect(gc(clock + 32 * 86_400_000).deleted).toBe(1);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });

@@ -20,7 +20,7 @@ export function backupNow(db: DB, dir: string, keep: number, now = Date.now()): 
   return made;
 }
 
-/** Checks every hour; a copy is made once per day. */
+/** Checks every hour; a copy is made once per day. (Media files in data/media are not copied — they are kept by hash and never change.) */
 export function scheduleBackups(db: DB, dir: string, keep: number, log: (msg: string) => void) {
   const run = () => {
     try {

@@ -55,6 +55,15 @@ const MIGRATIONS: string[] = [
   `,
   // v4: shared cache of dictionary answers (found or not), so each word is fetched once for everyone
   `CREATE TABLE dict_cache (key TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at INTEGER NOT NULL, found INTEGER NOT NULL);`,
+  // v5: which media files (pictures, recordings) each account uploaded; the files live in data/media
+  `CREATE TABLE media (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    hash TEXT NOT NULL,
+    type TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, hash)
+  );`,
 ];
 
 export type DB = DatabaseSync;

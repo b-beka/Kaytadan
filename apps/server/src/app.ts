@@ -10,6 +10,7 @@ import { makeRepo, type User } from "./repo.ts";
 import { BusyError, dummyHash, hashPassword, safeEqual, verifyPassword } from "./crypto.ts";
 import { makeSync, MAX_RECORDS_PER_USER } from "./sync.ts";
 import { makeDict } from "./dict.ts";
+import { makeMedia, MEDIA_MAX_BYTES, MEDIA_TYPES, isHash } from "./media.ts";
 import { isValidRecord, SYNC_KINDS, type SyncChange } from "@kaytadan/core";
 
 declare module "fastify" {
@@ -27,11 +28,11 @@ const RESET_HOURS = 12;
 
 const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' https://fonts.googleapis.com",
   "font-src https://fonts.gstatic.com",
   "img-src 'self' data: blob:",
-  "media-src 'self' https://api.dictionaryapi.dev https://upload.wikimedia.org",
+  "media-src 'self' blob: https://api.dictionaryapi.dev https://upload.wikimedia.org",
   "connect-src 'self'",
   "worker-src 'self'",
   "manifest-src 'self'",
@@ -72,6 +73,7 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   const repo = makeRepo(db);
   const sync = makeSync(db);
   const dict = makeDict(db, { fetch: opts.fetch ?? fetch, ollamaUrl: cfg.ollamaUrl, ollamaModel: cfg.ollamaModel });
+  const media = makeMedia(db, cfg.mediaDir, cfg.mediaQuotaBytes);
   const app = Fastify({
     trustProxy: ["127.0.0.1", "::1"],
     bodyLimit: 64 * 1024,
@@ -83,6 +85,8 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   });
 
   await app.register(cookie);
+  // pictures and recordings arrive as raw bytes
+  app.addContentTypeParser(/^(audio|image)\/[a-z0-9.+-]+$/i, { parseAs: "buffer", bodyLimit: MEDIA_MAX_BYTES }, (_req, body, done) => done(null, body));
   await app.register(rateLimit, { max: 300, timeWindow: "1 minute" });
   const strict = { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } };
 
@@ -381,6 +385,36 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
     },
   );
 
+  /* ---------- Media ---------- */
+  app.post<{ Body: { hashes: string[] } }>(
+    "/api/media/missing",
+    { schema: { body: { type: "object", additionalProperties: false, required: ["hashes"], properties: { hashes: { type: "array", maxItems: 1000, items: str(64, 64) } } } } },
+    async (req) => ({ missing: media.missing(needUser(req).id, req.body.hashes) }),
+  );
+
+  app.put<{ Params: { hash: string }; Body: Buffer }>("/api/media/:hash", { bodyLimit: MEDIA_MAX_BYTES }, async (req) => {
+    const u = needUser(req);
+    if (!isHash(req.params.hash) || !Buffer.isBuffer(req.body)) throw new HttpError(400, "Некорректный файл");
+    const type = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+    const res = media.put(u.id, req.params.hash, type, req.body, now());
+    if (res === "bad-type") throw new HttpError(415, "Можно загружать только картинки (JPEG, PNG, GIF, WebP) и звук");
+    if (res === "bad-hash") throw new HttpError(400, "Файл повреждён при передаче");
+    if (res === "quota") throw new HttpError(413, `Превышен лимит места: ${Math.round(cfg.mediaQuotaBytes / 1048576)} МБ на аккаунт`);
+    return { ok: true };
+  });
+
+  app.get<{ Params: { hash: string } }>("/api/media/:hash", async (req, reply) => {
+    const u = needUser(req);
+    const f = media.get(u.id, req.params.hash);
+    if (!f || !MEDIA_TYPES.has(f.type)) throw new HttpError(404, "Файл не найден");
+    reply
+      .header("Content-Type", f.type)
+      .header("Content-Security-Policy", "default-src 'none'; sandbox")
+      .header("Content-Disposition", "inline")
+      .header("Cache-Control", "private, max-age=31536000, immutable");
+    return reply.send(fs.createReadStream(f.path));
+  });
+
   /* ---------- Admin ---------- */
   app.get("/api/admin/users", async (req) => {
     needAdmin(req);
@@ -444,5 +478,6 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   });
 
   app.decorate("purgeDictCache", (t: number) => dict.purge(t));
+  app.decorate("collectMediaGarbage", (t: number) => media.collectGarbage(t));
   return app;
 }

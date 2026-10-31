@@ -6,3 +6,4 @@ export * from "./cards.ts";
 export * from "./sync.ts";
 export * from "./clock.ts";
 export * from "./enrich.ts";
+export * from "./anki.ts";

@@ -3,6 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { isValidRecord, mergeRecord, recordTime, stableJson, type SettingRecord, type SyncChange, type SyncData, type SyncKind } from "@kaytadan/core";
 import { db } from "./db";
 import { clock } from "./clock";
+import { uploadPendingMedia } from "./media";
 import { api, ApiError } from "./api";
 import { useAccount } from "./account";
 
@@ -170,8 +171,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           setError(`Данные устройства принадлежат аккаунту «${was}»`);
           return;
         }
-        await db.transaction("rw", [db.decks, db.cards, db.reviews, db.kv], async () => {
+        await db.transaction("rw", [db.decks, db.cards, db.reviews, db.kv, db.media], async () => {
           await Promise.all([db.decks.clear(), db.cards.clear(), db.reviews.clear()]);
+          // the previous account's files that never reached its server must not go to the new account
+          await db.media.where("uploaded").equals(0).delete();
           // the previous account's settings must not overwrite the new account's
           const drop = [K.cursor, K.pushedAt, K.syncedAt, K.lastAt, K.rejected, "prefs", "look", "seed.decks", "seed.cards"];
           await Promise.all(drop.map((k) => db.kv.delete(k)));
@@ -196,6 +199,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         await kvSet(K.cursor, 0);
       }
       await runSync(user.id);
+      // pictures and recordings go up after the cards; a failure here doesn't spoil the sync
+      await uploadPendingMedia().catch(() => {});
       setState("idle");
       setError("");
     } catch (e) {

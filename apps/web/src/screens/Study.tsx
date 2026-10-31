@@ -4,6 +4,20 @@ import { buildQueue, formatInterval, preview, startOfDay, type Card, type Deck, 
 import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
 import { playWord, plural, useUi } from "../lib/ui";
 import { IconClose, IconEdit, IconHelp, IconSpeak, IconUndo } from "../components/Icons";
+import { mediaUrl } from "../lib/media";
+
+/** Resolves a card picture ("media:<hash>") to a displayable URL. */
+function CardImage({ refId }: { refId: string }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    let alive = true;
+    mediaUrl(refId).then((u) => alive && setUrl(u));
+    return () => {
+      alive = false;
+    };
+  }, [refId]);
+  return url ? <img className="card-img" src={url} alt="" /> : null;
+}
 
 const GRADES = [
   { k: "again", n: "Снова", dir: "←" },
@@ -373,6 +387,7 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, hint, onCloseHint, 
                 {!showTr && (
                   <div className={`tr ${card.translation ? "" : "empty"}`}>{card.translation ?? "Перевода пока нет"}</div>
                 )}
+                {card.image && <CardImage refId={card.image} />}
                 {card.example && <p className="ex">{card.example}</p>}
                 {card.falseFriend && <span className="ff">{card.falseFriend}</span>}
                 {card.note && <p className="ex" style={{ fontStyle: "normal" }}>{card.note}</p>}

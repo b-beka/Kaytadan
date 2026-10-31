@@ -4,6 +4,7 @@ import { DEFAULT_PREFS, DEFAULT_LOOK, sanitizeLook, stableJson, type Look, type 
 import { db } from "./db";
 import { applyLook, loadLook } from "./look";
 import { stamp } from "./clock";
+import { mediaUrl } from "./media";
 
 interface ToastState {
   msg: string;
@@ -104,7 +105,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
 /** Plays the dictionary recording when there is one, otherwise the device's speech synthesis. */
 export function playWord(word: string, lang: string, audioUrl?: string) {
   if (!audioUrl) return speak(word, lang);
-  new Audio(audioUrl).play().catch(() => speak(word, lang));
+  mediaUrl(audioUrl)
+    .then((url) => (url ? new Audio(url).play() : Promise.reject()))
+    .catch(() => speak(word, lang));
 }
 
 export function speak(text: string, lang: string) {

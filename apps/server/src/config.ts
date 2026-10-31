@@ -22,6 +22,9 @@ export interface Config {
   /** local AI for translations and checks; disabled when OLLAMA_MODEL is empty */
   ollamaUrl: string;
   ollamaModel: string | null;
+  /** where pictures and recordings are stored, and how much each account may upload */
+  mediaDir: string;
+  mediaQuotaBytes: number;
 }
 
 const bool = (v: string | undefined, d: boolean) => (v === undefined ? d : /^(1|true|yes)$/i.test(v));
@@ -40,6 +43,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sessionDays: Number(env.SESSION_DAYS ?? 90),
     ollamaUrl: (env.OLLAMA_URL ?? "http://127.0.0.1:11434").replace(/\/+$/, ""),
     ollamaModel: env.OLLAMA_MODEL?.trim() || null,
+    mediaDir: path.resolve(serverRoot, env.MEDIA_DIR ?? path.join(dataDir, "media")),
+    mediaQuotaBytes: Number(env.MEDIA_QUOTA_MB ?? 500) * 1024 * 1024,
     allowedHosts: (env.ALLOWED_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
   };
 }

@@ -20,6 +20,10 @@ const timers = [
   scheduleBackups(db, cfg.backupDir, cfg.backupKeep, (m) => app.log.info(m)),
   setInterval(() => repo.purgeExpired(Date.now()), 3_600_000),
   setInterval(() => (app as unknown as { purgeDictCache: (t: number) => void }).purgeDictCache(Date.now()), 6 * 3_600_000),
+  setInterval(() => {
+    const r = (app as unknown as { collectMediaGarbage: (t: number) => { forgotten: number; deleted: number } }).collectMediaGarbage(Date.now());
+    if (r.forgotten || r.deleted) app.log.info(`media cleanup: ${r.forgotten} unused, ${r.deleted} files removed`);
+  }, 24 * 3_600_000),
 ];
 
 if (!fs.existsSync(path.join(cfg.webDir, "index.html"))) {

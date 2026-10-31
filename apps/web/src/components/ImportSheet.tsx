@@ -5,6 +5,7 @@ import { plural, useUi } from "../lib/ui";
 import { clip, LIMITS, stamp } from "../lib/clock";
 import { Sheet } from "./Sheet";
 import { LANGS } from "./DeckSheet";
+import { AnkiImport } from "./AnkiImport";
 
 interface Props {
   open: boolean;
@@ -109,10 +110,12 @@ function ImportForm({ decks, onClose, onDone }: Omit<Props, "open">) {
         </label>
       )}
       {mode === "anki" && (
-        <div className="drop" style={{ cursor: "default" }}>
-          <b>Колоды Anki (.apkg)</b>
-          Слова, картинки, аудио и прогресс повторений. Появится в одном из следующих этапов — пока экспортируйте колоду из Anki как «Notes in Plain Text» и вставьте файл во вкладке «Файл».
-        </div>
+        <AnkiImport
+          onDone={(deckId) => {
+            onDone(deckId);
+            onClose();
+          }}
+        />
       )}
 
       {mode !== "anki" && rows.length > 0 && (
