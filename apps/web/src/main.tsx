@@ -6,6 +6,7 @@ import { applyLook, loadLook } from "./lib/look";
 import { seedIfFirstRun } from "./lib/seed";
 import { UiProvider } from "./lib/ui";
 import { AccountProvider } from "./lib/account";
+import { SyncProvider } from "./lib/sync";
 
 applyLook(loadLook());
 
@@ -16,7 +17,9 @@ seedIfFirstRun()
       <StrictMode>
         <UiProvider>
           <AccountProvider>
-            <App />
+            <SyncProvider>
+              <App />
+            </SyncProvider>
           </AccountProvider>
         </UiProvider>
       </StrictMode>,

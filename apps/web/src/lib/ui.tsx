@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { DEFAULT_PREFS, type Look, type Prefs } from "@kaytadan/core";
+import { DEFAULT_PREFS, DEFAULT_LOOK, sanitizeLook, stableJson, type Look, type Prefs } from "@kaytadan/core";
 import { db } from "./db";
 import { applyLook, loadLook } from "./look";
+import { stamp } from "./clock";
 
 interface ToastState {
   msg: string;
@@ -31,6 +32,27 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const timer = useRef<number | undefined>(undefined);
   const [look, setLookState] = useState<Look>(loadLook);
   const stored = useLiveQuery(() => db.kv.get("prefs"), []);
+  const storedLook = useLiveQuery(() => db.kv.get("look"), []);
+  const lookLocalAt = useRef(0);
+  const lookTimer = useRef<number | undefined>(undefined);
+
+  // The look is kept in localStorage for an instant first paint and in the database for sync.
+  // A newer look from another device is applied here; our own pending write is never undone.
+  useEffect(() => {
+    if (storedLook === undefined) return;
+    if (!storedLook) {
+      const local = loadLook();
+      if (stableJson(local) !== stableJson(DEFAULT_LOOK)) db.kv.put({ key: "look", value: local, updatedAt: 1 });
+      return;
+    }
+    if ((storedLook.updatedAt ?? 0) <= lookLocalAt.current) return;
+    const remote = sanitizeLook(storedLook.value);
+    setLookState((cur) => {
+      if (stableJson(cur) === stableJson(remote)) return cur;
+      applyLook(remote);
+      return remote;
+    });
+  }, [storedLook]);
   const prefs: Prefs = { ...DEFAULT_PREFS, ...((stored?.value as Partial<Prefs>) ?? {}) };
 
   const toast = useCallback<Ui["toast"]>((msg, action) => {
@@ -52,6 +74,10 @@ export function UiProvider({ children }: { children: ReactNode }) {
     setLookState((prev) => {
       const next = typeof l === "function" ? l(prev) : l;
       applyLook(next);
+      const at = stamp();
+      lookLocalAt.current = at;
+      window.clearTimeout(lookTimer.current);
+      lookTimer.current = window.setTimeout(() => db.kv.put({ key: "look", value: next, updatedAt: at }), 400);
       return next;
     });
 

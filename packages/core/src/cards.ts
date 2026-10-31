@@ -1,5 +1,5 @@
-import { newSrs } from "./srs";
-import { OPTIONAL_FIELDS, type Card, type FieldSource, type OptionalField } from "./types";
+import { newSrs } from "./srs.ts";
+import { OPTIONAL_FIELDS, type Card, type CardGroup, type FieldSource, type OptionalField } from "./types.ts";
 
 export type WordInput = { word: string } & Partial<Record<OptionalField | "note" | "falseFriend", string>>;
 
@@ -32,7 +32,15 @@ export function makeCard(deckId: string, w: WordInput, now: number, source: Fiel
     missing,
     createdAt: now,
     updatedAt: now,
+    ft: { content: now, srs: now, deck: now, del: now },
   };
+}
+
+/** Marks which parts of a card changed now, so sync knows what to keep on each side. */
+export function touchCard(card: Card, groups: CardGroup[], now: number): Card {
+  const ft = { content: card.updatedAt, srs: card.updatedAt, deck: card.updatedAt, del: card.updatedAt, ...card.ft };
+  for (const g of groups) ft[g] = now;
+  return { ...card, updatedAt: now, ft };
 }
 
 /** Applies a hand edit: changed fields become the user's and are locked against automatic enrichment. */
@@ -55,5 +63,5 @@ export function editCard(card: Card, w: WordInput, now: number): Card {
   next.fieldSource = fieldSource;
   next.locked = [...locked];
   next.missing = OPTIONAL_FIELDS.filter((f) => !next[f]);
-  return next;
+  return touchCard(next, ["content"], now);
 }

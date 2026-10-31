@@ -1,4 +1,4 @@
-import type { Card, Grade, SrsFields } from "./types";
+import type { Card, Grade, SrsFields } from "./types.ts";
 
 // SM-2 with Anki-style learning steps.
 export const LEARN_STEPS_MIN = [1, 10];

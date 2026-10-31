@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { startOfDay, type Card, type Deck } from "@kaytadan/core";
-import { db } from "../lib/db";
+import { db, updateDeck } from "../lib/db";
 import { plural, useUi } from "../lib/ui";
 import { IconDownload, IconPlus, IconSearch } from "../components/Icons";
 
@@ -18,7 +18,7 @@ export function Decks({ onOpen, onNewDeck, onEditDeck, onImport }: Props) {
   const cards = useLiveQuery(() => db.cards.toArray(), []);
   const dayStart = startOfDay(Date.now());
   const todayNew = useLiveQuery(
-    () => db.reviews.where("at").aboveOrEqual(dayStart).filter((r) => r.state === "new").toArray(),
+    () => db.reviews.where("at").aboveOrEqual(dayStart).filter((r) => r.state === "new" && !r.deleted).toArray(),
     [dayStart],
   );
   const [q, setQ] = useState("");
@@ -167,17 +167,17 @@ function DeckRow({ deck, stats, onOpen, onEdit }: {
   };
   const toggleArchive = async () => {
     close();
-    await db.decks.update(deck.id, { archived: !deck.archived, updatedAt: Date.now() });
+    await updateDeck(deck.id, { archived: !deck.archived });
     toast(deck.archived ? `«${deck.name}» снова в списке` : `«${deck.name}» в архиве`, {
       label: "Отменить",
-      run: () => db.decks.update(deck.id, { archived: !!deck.archived }),
+      run: () => updateDeck(deck.id, { archived: !!deck.archived }),
     });
   };
   const remove = async () => {
     close();
-    await db.decks.update(deck.id, { deleted: true, updatedAt: Date.now() });
+    await updateDeck(deck.id, { deleted: true });
     haptic(15);
-    toast(`«${deck.name}» удалена`, { label: "Отменить", run: () => db.decks.update(deck.id, { deleted: false }) });
+    toast(`«${deck.name}» удалена`, { label: "Отменить", run: () => updateDeck(deck.id, { deleted: false }) });
   };
 
   return (

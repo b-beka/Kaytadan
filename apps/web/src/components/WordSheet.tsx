@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import type { Card, Deck } from "@kaytadan/core";
-import { db, editCard, makeCard, type WordInput } from "../lib/db";
+import { db, editCard, makeCard, setCardDeleted, touchCard, type WordInput } from "../lib/db";
 import { useUi } from "../lib/ui";
+import { LIMITS, stamp } from "../lib/clock";
 import { Sheet } from "./Sheet";
 
 interface Props {
@@ -43,9 +44,10 @@ function WordForm({ card, decks, defaultDeckId, onClose }: Omit<Props, "open">) 
       toast("Сначала создайте колоду");
       return;
     }
-    const now = Date.now();
+    const now = stamp();
     if (card) {
-      await db.cards.put({ ...editCard(card, f, now), deckId });
+      const edited = editCard(card, f, now);
+      await db.cards.put(deckId === card.deckId ? edited : touchCard({ ...edited, deckId }, ["deck"], now));
       toast("Карточка сохранена");
       onClose();
       return;
@@ -61,9 +63,9 @@ function WordForm({ card, decks, defaultDeckId, onClose }: Omit<Props, "open">) 
 
   const remove = async () => {
     if (!card) return;
-    await db.cards.update(card.id, { deleted: true, updatedAt: Date.now() });
+    await setCardDeleted(card.id, true);
     onClose();
-    toast(`«${card.word}» удалено`, { label: "Отменить", run: () => db.cards.update(card.id, { deleted: false }) });
+    toast(`«${card.word}» удалено`, { label: "Отменить", run: () => setCardDeleted(card.id, false) });
   };
 
   return (
@@ -86,29 +88,29 @@ function WordForm({ card, decks, defaultDeckId, onClose }: Omit<Props, "open">) 
       )}
       <div className="field">
         <label htmlFor="w-word">Слово</label>
-        <input id="w-word" ref={wordRef} value={f.word} onChange={set("word")} autoComplete="off" autoFocus={!card} placeholder="например, serendipity" />
+        <input id="w-word" ref={wordRef} value={f.word} onChange={set("word")} maxLength={LIMITS.word} autoComplete="off" autoFocus={!card} placeholder="например, serendipity" />
       </div>
       <div className="field">
         <label htmlFor="w-tr">Перевод</label>
-        <input id="w-tr" value={f.translation} onChange={set("translation")} autoComplete="off" placeholder="можно добавить позже" />
+        <input id="w-tr" value={f.translation} onChange={set("translation")} maxLength={LIMITS.text} autoComplete="off" placeholder="можно добавить позже" />
       </div>
       <div className="field-row">
         <div className="field">
           <label htmlFor="w-ipa">Транскрипция</label>
-          <input id="w-ipa" value={f.ipa} onChange={set("ipa")} autoComplete="off" placeholder="/ˌserənˈdɪpɪti/" />
+          <input id="w-ipa" value={f.ipa} onChange={set("ipa")} maxLength={200} autoComplete="off" placeholder="/ˌserənˈdɪpɪti/" />
         </div>
         <div className="field">
           <label htmlFor="w-pos">Часть речи</label>
-          <input id="w-pos" value={f.pos} onChange={set("pos")} autoComplete="off" placeholder="сущ., глагол…" />
+          <input id="w-pos" value={f.pos} onChange={set("pos")} maxLength={100} autoComplete="off" placeholder="сущ., глагол…" />
         </div>
       </div>
       <div className="field">
         <label htmlFor="w-ex">Пример</label>
-        <input id="w-ex" value={f.example} onChange={set("example")} autoComplete="off" placeholder="предложение со словом" />
+        <input id="w-ex" value={f.example} onChange={set("example")} maxLength={LIMITS.text} autoComplete="off" placeholder="предложение со словом" />
       </div>
       <div className="field">
         <label htmlFor="w-note">Заметка</label>
-        <input id="w-note" value={f.note} onChange={set("note")} autoComplete="off" placeholder="правило, ассоциация…" />
+        <input id="w-note" value={f.note} onChange={set("note")} maxLength={LIMITS.text} autoComplete="off" placeholder="правило, ассоциация…" />
       </div>
       <p className="note">Пустые поля приложение дополнит из словаря, когда подключится к вашему серверу.</p>
       <button type="submit" className="btn primary" style={{ minHeight: 50 }}>{card ? "Сохранить" : "Добавить"}</button>

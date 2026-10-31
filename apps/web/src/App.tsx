@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { Card, Deck } from "@kaytadan/core";
-import { db } from "./lib/db";
+import { db, updateDeck } from "./lib/db";
 import { useUi } from "./lib/ui";
 import { Study } from "./screens/Study";
 import { Decks } from "./screens/Decks";
@@ -86,7 +86,7 @@ export function App() {
         {tab === "decks" && (
           <Decks
             onOpen={(d) => {
-              if (d.archived) db.decks.update(d.id, { archived: false });
+              if (d.archived) updateDeck(d.id, { archived: false });
               pickDeck(d.id);
               go("study");
             }}

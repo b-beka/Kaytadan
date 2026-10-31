@@ -50,7 +50,12 @@ export interface Card extends SrsFields {
   createdAt: number;
   updatedAt: number;
   deleted?: boolean;
+  /** when each part of the card last changed — lets two devices edit different parts without conflict */
+  ft?: Partial<Record<CardGroup, number>>;
 }
+
+/** content = word and its fields, srs = learning progress, deck = which deck, del = deleted flag */
+export type CardGroup = "content" | "srs" | "deck" | "del";
 
 export interface Review {
   id: string;
@@ -63,6 +68,9 @@ export interface Review {
   ease: number;
   /** card state before the answer */
   state: CardState;
+  updatedAt?: number;
+  /** set when the answer was undone; kept so the undo reaches other devices */
+  deleted?: boolean;
 }
 
 export interface Prefs {

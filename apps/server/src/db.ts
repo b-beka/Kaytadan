@@ -38,6 +38,21 @@ const MIGRATIONS: string[] = [
   `,
   // v2: remember last activity even after the user logs out
   `ALTER TABLE users ADD COLUMN last_seen_at INTEGER;`,
+  // v3: synced data — each deck/card/answer/setting as one JSON record; seq orders changes for pulling
+  `
+  CREATE TABLE records (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    id TEXT NOT NULL,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    seq INTEGER NOT NULL,
+    PRIMARY KEY (user_id, kind, id)
+  );
+  CREATE INDEX records_seq ON records(user_id, seq);
+  CREATE TABLE counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+  INSERT INTO counters (name, value) VALUES ('seq', 0);
+  `,
 ];
 
 export type DB = DatabaseSync;

@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Deck } from "@kaytadan/core";
 import { db, uid } from "../lib/db";
 import { useUi } from "../lib/ui";
+import { LIMITS, stamp } from "../lib/clock";
 import { Sheet } from "./Sheet";
 
 export const LANGS: [string, string][] = [
@@ -34,7 +35,7 @@ function DeckForm({ deck, onClose, onCreated }: Omit<Props, "open">) {
     e.preventDefault();
     const n = name.trim();
     if (!n) return toast("Введите название");
-    const now = Date.now();
+    const now = stamp();
     if (deck) {
       await db.decks.update(deck.id, { name: n, lang, updatedAt: now });
       toast("Колода сохранена");
@@ -51,7 +52,7 @@ function DeckForm({ deck, onClose, onCreated }: Omit<Props, "open">) {
     <form style={{ display: "grid", gap: 12 }} onSubmit={save}>
       <div className="field">
         <label htmlFor="d-name">Название</label>
-        <input id="d-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus autoComplete="off" placeholder="например, IELTS · глаголы" />
+        <input id="d-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.deckName} autoFocus autoComplete="off" placeholder="например, IELTS · глаголы" />
       </div>
       <div className="field">
         <label htmlFor="d-lang">Язык слов (для озвучки)</label>

@@ -7,7 +7,7 @@ const DAY = 86_400_000;
 const WEEKDAYS = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
 
 export function Stats() {
-  const reviews = useLiveQuery(() => db.reviews.toArray(), []);
+  const reviews = useLiveQuery(() => db.reviews.filter((r) => !r.deleted).toArray(), []);
   const cards = useLiveQuery(() => db.cards.toArray(), []);
   const decks = useLiveQuery(() => db.decks.toArray(), []);
   if (!reviews || !cards || !decks) return null;

@@ -28,13 +28,14 @@ export async function seedIfFirstRun(): Promise<string | null> {
   const now = Date.now();
   const en = { id: uid(), name: "English B2 · пример", lang: "en-US", createdAt: now, updatedAt: now };
   const kz = { id: uid(), name: "Қазақша · пример", lang: "kk-KZ", createdAt: now + 1, updatedAt: now + 1 };
+  const cards = [...ENGLISH.map((w, i) => makeCard(en.id, w, now + i)), ...KAZAKH.map((w, i) => makeCard(kz.id, w, now + i))];
   await db.transaction("rw", db.decks, db.cards, db.kv, async () => {
     await db.decks.bulkAdd([en, kz]);
-    await db.cards.bulkAdd([
-      ...ENGLISH.map((w, i) => makeCard(en.id, w, now + i)),
-      ...KAZAKH.map((w, i) => makeCard(kz.id, w, now + i)),
-    ]);
+    await db.cards.bulkAdd(cards);
     await db.kv.put({ key: "seeded", value: true });
+    // remembered exactly, so sync can tell untouched examples from words the user added
+    await db.kv.put({ key: "seed.decks", value: [en.id, kz.id] });
+    await db.kv.put({ key: "seed.cards", value: cards.map((c) => c.id) });
   });
   return en.id;
 }

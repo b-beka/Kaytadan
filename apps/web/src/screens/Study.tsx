@@ -45,7 +45,7 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }
 
   const cards = useLiveQuery(() => (deckId ? db.cards.where("deckId").equals(deckId).toArray() : []), [deckId]);
   const today = useLiveQuery(
-    () => (deckId ? db.reviews.where("at").aboveOrEqual(dayStart).filter((r) => r.deckId === deckId).toArray() : []),
+    () => (deckId ? db.reviews.where("at").aboveOrEqual(dayStart).filter((r) => r.deckId === deckId && !r.deleted).toArray() : []),
     [deckId, dayStart],
   );
 

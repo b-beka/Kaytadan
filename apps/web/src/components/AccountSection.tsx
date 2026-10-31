@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { useAccount } from "../lib/account";
-import { useUi } from "../lib/ui";
+import { plural, useUi } from "../lib/ui";
+import { useSync } from "../lib/sync";
 import type { AuthMode } from "./AuthSheet";
 
 const fmtDate = (t: number | null) => (t ? new Date(t).toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) : "—");
@@ -43,7 +44,7 @@ export function AccountSection({ onAuth }: { onAuth: (mode: AuthMode) => void })
         {server === "online" && !user && (
           <>
             <div className="set-row">
-              <span><b>Аккаунт на своём сервере</b><small>Нужен для синхронизации между устройствами</small></span>
+              <span><b>Аккаунт на своём сервере</b><small>Колоды и прогресс будут одинаковыми на телефоне и компьютере</small></span>
             </div>
             <div className="set-row">
               <button className="btn primary" style={{ flex: 1, minHeight: 42 }} onClick={() => onAuth("login")}>Войти</button>
@@ -56,15 +57,16 @@ export function AccountSection({ onAuth }: { onAuth: (mode: AuthMode) => void })
             <div className="set-row">
               <span>
                 <b>{user.login}</b>
-                <small>{user.isAdmin ? "Администратор сервера" : "Участник"} · синхронизация колод появится в следующем обновлении</small>
+                <small>{user.isAdmin ? "Администратор сервера" : "Участник"}</small>
               </span>
             </div>
+            <SyncRow />
             <div className="set-row">
               <span><b>Пароль</b></span>
               <button className="link" onClick={() => onAuth("password")}>Сменить</button>
             </div>
             <div className="set-row">
-              <span><b>Выйти из аккаунта</b><small>Колоды на устройстве останутся</small></span>
+              <span><b>Выйти из аккаунта</b><small>Колоды на устройстве останутся, синхронизация остановится</small></span>
               <button className="link danger" onClick={logout}>Выйти</button>
             </div>
           </>
@@ -72,6 +74,36 @@ export function AccountSection({ onAuth }: { onAuth: (mode: AuthMode) => void })
       </div>
       {server === "online" && user?.isAdmin && <AdminPanel meId={user.id} />}
     </>
+  );
+}
+
+function ago(t: number) {
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 45) return "только что";
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} мин назад`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} ч назад`;
+  return new Date(t).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+}
+
+function SyncRow() {
+  const { state, error, lastAt, pending, rejected, syncNow } = useSync();
+  const text =
+    state === "syncing" ? "Синхронизация…"
+    : state === "error" || state === "blocked" ? error
+    : pending > 0 ? `Не отправлено: ${pending} ${plural(pending, "изменение", "изменения", "изменений")}`
+    : rejected > 0 ? `Сервер не принял ${rejected} ${plural(rejected, "запись", "записи", "записей")} — слишком большие или повреждённые`
+    : lastAt ? `Всё синхронизировано · ${ago(lastAt)}`
+    : "Ещё не синхронизировано";
+  return (
+    <div className="set-row">
+      <span>
+        <b>Синхронизация</b>
+        <small className={state === "error" || state === "blocked" ? "sync-err" : ""} aria-live="polite">{text}</small>
+      </span>
+      <button className="link" onClick={syncNow} disabled={state === "syncing"}>Обновить</button>
+    </div>
   );
 }
 

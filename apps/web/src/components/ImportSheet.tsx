@@ -2,6 +2,7 @@ import { useState } from "react";
 import { defaultRoles, dropHeader, parseLines, rowsToWords, type ColumnRole, type Deck } from "@kaytadan/core";
 import { db, makeCard, uid } from "../lib/db";
 import { plural, useUi } from "../lib/ui";
+import { clip, LIMITS, stamp } from "../lib/clock";
 import { Sheet } from "./Sheet";
 import { LANGS } from "./DeckSheet";
 
@@ -65,13 +66,15 @@ function ImportForm({ decks, onClose, onDone }: Omit<Props, "open">) {
   const run = async () => {
     if (!words.length) return toast(roles.includes("word") ? "Нет строк для импорта" : "Выберите колонку со словом");
     setBusy(true);
-    const now = Date.now();
+    const now = stamp();
     let deckId = target;
     if (target === "new") {
       deckId = uid();
-      await db.decks.add({ id: deckId, name: newName.trim() || `Импорт · ${new Date().toLocaleDateString("ru-RU")}`, lang, createdAt: now, updatedAt: now });
+      await db.decks.add({ id: deckId, name: clip(newName.trim(), LIMITS.deckName) || `Импорт · ${new Date().toLocaleDateString("ru-RU")}`, lang, createdAt: now, updatedAt: now });
     }
-    await db.cards.bulkAdd(words.map((w, i) => makeCard(deckId, w, now + i)));
+    // long cells are shortened so every card stays within the sync size limit
+    const safe = words.map((w) => ({ word: clip(w.word, LIMITS.word)!, translation: clip(w.translation, LIMITS.text), example: clip(w.example, LIMITS.text) }));
+    await db.cards.bulkAdd(safe.map((w, i) => makeCard(deckId, w, now + i)));
     setBusy(false);
     toast(`Импортировано ${words.length} ${plural(words.length, "слово", "слова", "слов")}`);
     onDone(deckId);

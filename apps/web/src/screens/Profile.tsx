@@ -43,7 +43,7 @@ export function Profile({ onAuth }: { onAuth: (mode: AuthMode) => void }) {
     }
   };
   const wipe = async () => {
-    if (!confirm("Удалить все колоды, карточки и историю на этом устройстве? Отменить нельзя.")) return;
+    if (!confirm("Удалить все колоды, карточки и историю на этом устройстве? Если вы вошли в аккаунт, данные снова загрузятся с сервера.")) return;
     await wipeAll();
     await db.kv.put({ key: "seeded", value: true });
     toast("Все данные удалены");

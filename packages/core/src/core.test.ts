@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildQueue, formatInterval, newSrs, preview, schedule } from "./srs";
-import { defaultRoles, dropHeader, parseLines, rowsToWords } from "./parse";
-import { averageHex, gradient, hex2rgba, hsv2rgb, lookVars, rgb2hex, rgb2hsv, sanitizeLook, solid } from "./theme";
-import { editCard, makeCard } from "./cards";
-import type { Card } from "./types";
+import { buildQueue, formatInterval, newSrs, preview, schedule } from "./srs.ts";
+import { defaultRoles, dropHeader, parseLines, rowsToWords } from "./parse.ts";
+import { averageHex, gradient, hex2rgba, hsv2rgb, lookVars, rgb2hex, rgb2hsv, sanitizeLook, solid } from "./theme.ts";
+import { editCard, makeCard } from "./cards.ts";
+import type { Card } from "./types.ts";
 
 const NOW = new Date(2026, 9, 30, 12, 0).getTime();
 const MIN = 60_000, DAY = 86_400_000;

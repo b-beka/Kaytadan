@@ -6,6 +6,7 @@ import { buildApp, COOKIE } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { openDb, type DB } from "./db.ts";
 import { backupNow } from "./backup.ts";
+import { makeCard, schedule, touchCard } from "@kaytadan/core";
 
 type App = Awaited<ReturnType<typeof buildApp>>;
 let app: App;
@@ -277,6 +278,124 @@ describe("backups", () => {
       expect(backupNow(file.live, bdir, 3, Date.UTC(2026, 9, 4))).toBeNull(); // same day: no second copy
       expect(fs.readdirSync(bdir).sort()).toEqual(["kaytadan-2026-10-02.db", "kaytadan-2026-10-03.db", "kaytadan-2026-10-04.db"]);
       file.live.close();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("sync", () => {
+  const T = Date.UTC(2026, 9, 30, 12);
+  const deck = { id: "d1", name: "English", createdAt: T, updatedAt: T };
+  const card = () => ({ ...makeCard("d1", { word: "cat", translation: "кот" }, T), id: "c1" });
+  const syncReq = (cookie: string, since: number, changes: object[]) =>
+    app.inject({ method: "POST", url: "/api/sync", payload: { since, changes }, headers: { cookie: `${COOKIE}=${cookie}` } });
+
+  it("needs an account", async () => {
+    expect((await app.inject({ method: "POST", url: "/api/sync", payload: { since: 0, changes: [] } })).statusCode).toBe(401);
+  });
+
+  it("first device uploads, second device downloads; nothing repeats", async () => {
+    const a = await admin();
+    const up = (await syncReq(a, 0, [{ kind: "deck", id: "d1", data: deck }, { kind: "card", id: "c1", data: card() }])).json();
+    expect(up.changes.map((c: { kind: string }) => c.kind).sort()).toEqual(["card", "deck"]);
+    const fresh = (await syncReq(a, 0, [])).json();
+    expect(fresh.changes).toHaveLength(2);
+    expect((await syncReq(a, fresh.cursor, [])).json().changes).toEqual([]);
+    // sending the same data again changes nothing on the server
+    expect((await syncReq(a, fresh.cursor, [{ kind: "deck", id: "d1", data: deck }])).json().changes).toEqual([]);
+  });
+
+  it("merges an edit on one device with an answer on another", async () => {
+    const a = await admin();
+    const base = card();
+    const { cursor } = (await syncReq(a, 0, [{ kind: "card", id: "c1", data: base }])).json();
+    const edited = touchCard({ ...base, translation: "кошка" }, ["content"], T + 10);
+    const answered = touchCard({ ...base, ...schedule(base, 3, T + 20) }, ["srs"], T + 20);
+    await syncReq(a, cursor, [{ kind: "card", id: "c1", data: edited }]);
+    const res = (await syncReq(a, cursor, [{ kind: "card", id: "c1", data: answered }])).json();
+    const merged = res.changes.find((c: { id: string }) => c.id === "c1").data;
+    expect([merged.translation, merged.state, merged.interval]).toEqual(["кошка", "rev", 4]);
+  });
+
+  it("keeps users apart and drops data with the account", async () => {
+    const a = await admin();
+    await syncReq(a, 0, [{ kind: "deck", id: "d1", data: deck }]);
+    const code = await invite(a);
+    const b = sessionOf(await post("/api/auth/register", { login: "bek", password: "password1", invite: code }));
+    expect((await syncReq(b, 0, [])).json().changes).toEqual([]);
+    const bekId = (await get("/api/me", b)).json().user.id;
+    await syncReq(b, 0, [{ kind: "deck", id: "d9", data: { ...deck, id: "d9" } }]);
+    await app.inject({ method: "DELETE", url: `/api/admin/users/${bekId}`, headers: { cookie: `${COOKIE}=${a}` } });
+    expect((db.prepare("SELECT COUNT(*) AS n FROM records WHERE user_id = ?").get(bekId) as { n: number }).n).toBe(0);
+  });
+
+  it("skips malformed or oversized records but keeps the good ones", async () => {
+    const a = await admin();
+    const res = (await syncReq(a, 0, [
+      { kind: "card", id: "c1", data: { ...card(), state: "?" } },
+      { kind: "card", id: "zz", data: card() },
+      { kind: "card", id: "c1", data: { ...card(), note: "x".repeat(20_000) } },
+      { kind: "deck", id: "d1", data: deck },
+    ])).json();
+    expect(res.rejected).toEqual(["card:c1", "card:zz", "card:c1"]);
+    expect(res.changes.map((c: { id: string }) => c.id)).toEqual(["d1"]);
+    expect((await syncReq(a, 0, [{ kind: "virus", id: "x", data: {} }])).statusCode).toBe(400); // unknown kind: schema error
+  });
+
+  it("tells the device its account and resets a cursor from the future", async () => {
+    const a = await admin();
+    await syncReq(a, 0, [{ kind: "deck", id: "d1", data: deck }]);
+    const me = (await get("/api/me", a)).json().user.id;
+    const res = (await syncReq(a, 999_999, [])).json();
+    expect([res.userId, res.reset, res.changes.length]).toEqual([me, true, 1]);
+  });
+
+  it("limits download pages by size", async () => {
+    const a = await admin();
+    const big = (i: number) => ({ kind: "card", id: `c${i}`, data: { ...card(), id: `c${i}`, note: "x".repeat(15_000) } });
+    for (let i = 0; i < 200; i += 50) await syncReq(a, 0, Array.from({ length: 50 }, (_, j) => big(i + j)));
+    const p1 = (await syncReq(a, 0, [])).json();
+    expect(p1.more).toBe(true);
+    expect(p1.changes.length).toBeLessThan(200);
+    expect(JSON.stringify(p1.changes).length).toBeLessThan(2.2 * 1024 * 1024);
+  });
+
+  it("pages large downloads", async () => {
+    const a = await admin();
+    const decks = Array.from({ length: 1200 }, (_, i) => ({ kind: "deck", id: `d${i}`, data: { ...deck, id: `d${i}`, name: `D${i}` } }));
+    for (let i = 0; i < decks.length; i += 500) await syncReq(a, 0, decks.slice(i, i + 500));
+    const p1 = (await syncReq(a, 0, [])).json();
+    expect([p1.changes.length, p1.more]).toEqual([1000, true]);
+    const p2 = (await syncReq(a, p1.cursor, [])).json();
+    expect([p2.changes.length, p2.more]).toEqual([200, false]);
+  });
+});
+
+describe("site", () => {
+  it("serves files added after start (rebuilds) and 404s missing ones", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kt-web-"));
+    try {
+      fs.writeFileSync(path.join(dir, "index.html"), "<!doctype html><title>Kaytadan</title>");
+      fs.mkdirSync(path.join(dir, "assets"));
+      await app.close();
+      db.close();
+      await make({ WEB_DIR: dir });
+      // a rebuild while the server runs adds a new hashed file
+      fs.writeFileSync(path.join(dir, "assets", "index-NEW.js"), "console.log(1)");
+      const js = await app.inject({ url: "/assets/index-NEW.js" });
+      expect([js.statusCode, js.headers["content-type"]]).toEqual([200, "application/javascript; charset=utf-8"]);
+      expect(js.headers["cache-control"]).toContain("immutable");
+      expect((await app.inject({ url: "/assets/gone.js" })).statusCode).toBe(404);
+      const page = await app.inject({ url: "/decks" });
+      expect([page.statusCode, page.headers["content-type"]?.toString().startsWith("text/html")]).toEqual([200, true]);
+      expect(page.headers["content-security-policy"]).toContain("default-src 'self'");
+      // traversal attempts never leave the site folder: at most they get the app page
+      for (const url of ["/../../etc/passwd", "/assets/..%2f..%2findex.html%2f..%2f..%2fserver.test.ts", "/%2e%2e/%2e%2e/package.json"]) {
+        const r = await app.inject({ url });
+        expect(r.body.includes("<title>Kaytadan</title>") || r.statusCode >= 400).toBe(true);
+        expect(r.body).not.toContain("vitest");
+      }
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

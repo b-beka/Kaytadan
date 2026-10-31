@@ -8,6 +8,8 @@ import type { Config } from "./config.ts";
 import type { DB } from "./db.ts";
 import { makeRepo, type User } from "./repo.ts";
 import { BusyError, dummyHash, hashPassword, safeEqual, verifyPassword } from "./crypto.ts";
+import { makeSync, MAX_RECORDS_PER_USER } from "./sync.ts";
+import { isValidRecord, SYNC_KINDS, type SyncChange } from "@kaytadan/core";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -64,6 +66,7 @@ const IP_LITERAL = /^(\d{1,3}(\.\d{1,3}){3}|\[?[0-9a-f:]+\]?)$/i;
 export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   const now = opts.now ?? Date.now;
   const repo = makeRepo(db);
+  const sync = makeSync(db);
   const app = Fastify({
     trustProxy: ["127.0.0.1", "::1"],
     bodyLimit: 64 * 1024,
@@ -296,6 +299,52 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
     },
   );
 
+  /* ---------- Sync ---------- */
+  // One round trip: the device sends its changes, then gets everything newer than its cursor
+  // (including the merged versions of what it just sent).
+  app.post<{ Body: { since: number; changes: SyncChange[] } }>(
+    "/api/sync",
+    {
+      bodyLimit: 8 * 1024 * 1024,
+      schema: {
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["since", "changes"],
+          properties: {
+            since: { type: "integer", minimum: 0 },
+            changes: {
+              type: "array",
+              maxItems: 500,
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: ["kind", "id", "data"],
+                properties: { kind: { enum: SYNC_KINDS }, id: str(1, 64), data: { type: "object" } },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (req) => {
+      const u = needUser(req);
+      // a broken or oversized record is skipped and reported — it must not block everything else
+      const valid = req.body.changes.filter((c) => isValidRecord(c.kind, c.id, c.data));
+      const rejected = req.body.changes.filter((c) => !valid.includes(c)).map((c) => `${c.kind}:${c.id}`).slice(0, 50);
+      if (rejected.length) req.log.warn({ userId: u.id, rejected: rejected.length }, "sync: records rejected");
+      try {
+        sync.push(u.id, valid);
+      } catch (e) {
+        if ((e as Error).message === "quota") throw new HttpError(413, `Превышен лимит: ${MAX_RECORDS_PER_USER} записей на аккаунт`);
+        throw e;
+      }
+      // a cursor ahead of the server means the database was restored from a backup: start over
+      const reset = req.body.since > sync.head();
+      return { ...sync.pull(u.id, reset ? 0 : req.body.since), userId: u.id, rejected, reset };
+    },
+  );
+
   /* ---------- Admin ---------- */
   app.get("/api/admin/users", async (req) => {
     needAdmin(req);
@@ -339,7 +388,8 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   if (fs.existsSync(index)) {
     await app.register(fastifyStatic, {
       root: cfg.webDir,
-      wildcard: false,
+      // wildcard: files are looked up on each request, so a rebuild is served without restarting
+      wildcard: true,
       setHeaders(res, file) {
         const name = path.basename(file);
         if (file.includes(`${path.sep}assets${path.sep}`)) res.header("Cache-Control", "public, max-age=31536000, immutable");
@@ -348,7 +398,10 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
     });
   }
   app.setNotFoundHandler((req, reply) => {
-    if (req.method === "GET" && !req.url.startsWith("/api/") && fs.existsSync(index)) {
+    // app routes like /decks get the page; a missing file (/assets/x.js, /icon.png) is a real 404
+    const pathOnly = req.url.split("?")[0];
+    const looksLikeFile = /\.[a-z0-9]{1,8}$/i.test(pathOnly) || pathOnly.startsWith("/assets/");
+    if (req.method === "GET" && !req.url.startsWith("/api/") && !looksLikeFile && fs.existsSync(index)) {
       return reply.header("Cache-Control", "no-cache").type("text/html").sendFile("index.html");
     }
     return reply.code(404).send({ error: "Не найдено" });
