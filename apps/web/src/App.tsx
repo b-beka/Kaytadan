@@ -132,9 +132,11 @@ export function App() {
       </main>
 
       <nav className="tabs" aria-label="Разделы">
+        <span className="tab-brand" aria-hidden="true">Kaytadan</span>
         {tabs.map(tabBtn)}
         <button className="fab" aria-label="Добавить слово" onClick={() => (decks.length ? setWordSheet({}) : setDeckSheet({}))}>
           <IconPlus width={24} height={24} />
+          <span className="fab-label" aria-hidden="true">Добавить слово</span>
         </button>
         {tabs2.map(tabBtn)}
       </nav>

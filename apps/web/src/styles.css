@@ -73,6 +73,7 @@ button { cursor: pointer; }
 .tab[aria-current="page"] { color: var(--ink); }
 .fab { justify-self: center; align-self: center; width: 44px; height: 44px; margin-top: -2px; border-radius: 14px; border: 0; background: var(--accent-fill, var(--accent)); color: var(--on-accent); display: grid; place-items: center; transition: transform 150ms; }
 .fab:active { transform: scale(.94); }
+.tab-brand, .fab-label { display: none; }
 
 /* ===== Study ===== */
 .study { display: flex; flex-direction: column; gap: 14px; height: 100%; }
@@ -361,3 +362,26 @@ tr:last-child td { border-bottom: 0; }
 .quiz-score b { font: 600 44px/1 var(--f-display); }
 .quiz-score span { color: var(--muted); font-size: 13.5px; }
 .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* ===== Laptop and desktop: side menu, wider content, dialogs in the middle ===== */
+@media (min-width: 960px) {
+  :root { --side: 232px; }
+  .shell { max-width: none; border: 0; }
+  .tabs { inset: 0 auto 0 0; width: var(--side); height: auto; grid-template-columns: 1fr; grid-auto-rows: min-content; align-content: start; gap: 2px; padding: 22px 12px; border-top: 0; border-right: 1px solid var(--line); }
+  .tab-brand { display: block; order: 0; padding: 0 12px 18px; font: 600 21px/1.2 var(--f-display); color: var(--ink); }
+  .tab { order: 2; grid-auto-flow: column; justify-content: start; justify-items: start; align-items: center; gap: 12px; min-height: 42px; padding: 0 12px; border-radius: var(--r-sm); font: 500 14px var(--f-body); color: var(--muted); }
+  .tab svg { width: 20px; height: 20px; }
+  .tab:hover { background: var(--accent-soft); color: var(--ink); }
+  .tab[aria-current="page"] { background: var(--accent-soft); color: var(--ink); }
+  .fab { order: 1; justify-self: stretch; width: auto; height: 42px; margin: 0 0 16px; grid-auto-flow: column; gap: 8px; border-radius: var(--r-sm); font: 600 14px var(--f-body); }
+  .fab svg { width: 18px; height: 18px; }
+  .fab-label { display: inline; }
+  .screen { inset: 0 0 0 var(--side); padding: 28px max(40px, calc((100% - var(--side) - 760px) / 2)) 40px; scrollbar-width: thin; }
+  .study { max-width: 640px; margin: 0 auto; }
+  .toast { left: calc(var(--side) + (100% - var(--side)) / 2); bottom: 24px; }
+  .sheet { top: 50%; bottom: auto; width: min(calc(100% - 48px), 560px); max-height: min(86dvh, 780px); border-radius: 16px; padding-bottom: 0; box-shadow: 0 0 0 1px var(--line), 0 24px 48px rgba(10,11,13,.18); transform: translate(-50%, -47%); opacity: 0; pointer-events: none; transition: transform .2s ease-out, opacity .2s; }
+  .sheet.open { transform: translate(-50%, -50%); opacity: 1; pointer-events: auto; }
+  .grab { display: none; }
+  .sheet-head { padding: 16px 12px 10px 20px; }
+  .sheet-body { padding: 0 20px 24px; }
+}
