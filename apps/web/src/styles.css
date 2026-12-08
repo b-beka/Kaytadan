@@ -95,6 +95,8 @@ button { cursor: pointer; }
 .ghost.g2 { transform: translateY(16px) scale(.93); opacity: .5; }
 .swipe { position: absolute; inset: 0; touch-action: none; cursor: grab; z-index: 2; will-change: transform; animation: cardIn .24s ease-out; border-radius: var(--r-lg); }
 .swipe.dragging { cursor: grabbing; }
+/* the scrollable middle of the card must not take the touch for scrolling, or swipes there get cancelled */
+.swipe, .swipe * { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 @keyframes cardIn { from { transform: translateY(8px) scale(.965); } to { transform: none; } }
 .flip { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .45s cubic-bezier(.3,.8,.3,1); }
 .flip.on { transform: rotateY(180deg); }

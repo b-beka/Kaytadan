@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useLiveQuery } from "dexie-react-hooks";
 import { isValidRecord, mergeRecord, recordTime, stableJson, type SettingRecord, type SyncChange, type SyncData, type SyncKind } from "@kaytadan/core";
 import { db } from "./db";
+import { removeDuplicateExamples } from "./seed";
 import { clock } from "./clock";
 import { uploadPendingMedia } from "./media";
 import { api, ApiError } from "./api";
@@ -113,6 +114,8 @@ async function runSync(userId: string, retried = false): Promise<void> {
     more = res.more;
     await kvSet(K.cursor, cursor);
   }
+  // two devices may each have brought their own copy of the example decks
+  await removeDuplicateExamples();
   // writes that finished just before we started may have slipped past collect(); resend them next time
   await kvSet(K.pushedAt, started - SAFETY_MS);
   await kvSet(K.syncedAt, clock.now());

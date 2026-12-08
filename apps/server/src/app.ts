@@ -191,7 +191,13 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
     if (!u.isAdmin) throw new HttpError(403, "Только для администратора");
     return u;
   };
-  const origin = (req: FastifyRequest) => cfg.publicUrl ?? `${req.protocol}://${req.host}`;
+  // Links in invites and password resets lead to the site the admin is using: the Vercel address
+  // from WEB_ORIGINS when the request came from there, otherwise PUBLIC_URL or this server.
+  const origin = (req: FastifyRequest) => {
+    const from = req.headers.origin;
+    if (from && cfg.webOrigins.some((o) => o === from)) return from;
+    return cfg.publicUrl ?? `${req.protocol}://${req.host}`;
+  };
 
   // Failed logins are counted per (login, address): after 5 misses that pair waits 15 minutes.
   // Keying by address too means a stranger can't lock the real owner out of their own account.

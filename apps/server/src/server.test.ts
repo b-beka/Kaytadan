@@ -161,6 +161,8 @@ describe("protection", () => {
     const s = await admin();
     expect((await post("/api/admin/invites", undefined, s, { origin: "https://kaytadan.vercel.app" })).statusCode).toBe(200);
     expect((await post("/api/admin/invites", undefined, s, { origin: "https://other.vercel.app" })).statusCode).toBe(403);
+    // the invite link leads to the site the admin used
+    expect((await post("/api/admin/invites", undefined, s, { origin: "https://kaytadan.vercel.app" })).json().url).toMatch(/^https:\/\/kaytadan\.vercel\.app\/#invite=/);
   });
 
   it("admin endpoints are closed to regular users and guests", async () => {
