@@ -10,7 +10,7 @@
     "typecheck": "pnpm -r typecheck",
     "server": "pnpm --filter @kaytadan/server start",
     "server:dev": "pnpm --filter @kaytadan/server dev",
-    "serve": "pnpm build && pnpm server"
+    "serve": "pnpm build && pnpm run server"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

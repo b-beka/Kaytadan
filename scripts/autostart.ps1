@@ -12,12 +12,13 @@ if ($Remove) {
   exit 0
 }
 
-$pnpm = (Get-Command pnpm -ErrorAction Stop).Source
+# cmd.exe cannot run pnpm.ps1, so take the .cmd launcher
+$pnpm = (Get-Command pnpm.cmd -ErrorAction Stop).Source
 $log = Join-Path $Root "apps\server\data\server.log"
 New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
 
 # cmd keeps a log file next to the database; the window stays hidden
-$action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"`"$pnpm`" --dir `"$Root`" server >> `"$log`" 2>&1`"" -WorkingDirectory $Root
+$action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"`"$pnpm`" --dir `"$Root`" run server >> `"$log`" 2>&1`"" -WorkingDirectory $Root
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Days 3650)
 
