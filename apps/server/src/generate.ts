@@ -25,7 +25,7 @@ export interface GenOptions {
   url: string;
   key: string | null;
   model: string;
-  /** tried once when the main model is gone or no longer free (OpenRouter answers 402/404) */
+  /** tried once when the main model is gone, no longer free or busy (OpenRouter answers 402/404/429) */
   backupModel?: string;
 }
 
@@ -123,7 +123,8 @@ export function makeGenerator(opts: GenOptions) {
       }
     };
     let res = await call(opts.model);
-    if ((res.status === 402 || res.status === 404) && opts.backupModel && opts.backupModel !== opts.model) res = await call(opts.backupModel);
+    // 402/404: the model is gone or paid; 429: free models are often rate-limited upstream
+    if ([402, 404, 429].includes(res.status) && opts.backupModel && opts.backupModel !== opts.model) res = await call(opts.backupModel);
     if (res.status === 429) throw new GenError(429, "Сервис ИИ просит подождать минуту (лимит бесплатного плана)");
     if (res.status === 401 || res.status === 403) throw new GenError(503, "Сервис ИИ не принял ключ AI_KEY");
     if (!res.ok) throw new GenError(502, `Сервис ИИ вернул ошибку ${res.status}`);

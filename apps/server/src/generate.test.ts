@@ -46,12 +46,12 @@ describe("generate", () => {
     await expect(g.generate("u1", "cards", DOC, 3, "ru", 86_400_000)).resolves.toBeTruthy();
   });
 
-  it("switches to the backup model when the main one is gone or paid", async () => {
+  it.each([404, 429])("switches to the backup model when the main one answers %i", async (status) => {
     const models: string[] = [];
     const f = (async (_url: string, init: RequestInit) => {
       const model = JSON.parse(String(init.body)).model;
       models.push(model);
-      if (model === "m") return new Response("{}", { status: 404 });
+      if (model === "m") return new Response("{}", { status });
       return new Response(JSON.stringify({ choices: [{ message: { content: '{"cards":[{"word":"a","translation":"b"}]}' } }] }));
     }) as unknown as typeof fetch;
     const g = makeGenerator({ fetch: f, url: "https://ai.test/v1", key: "k", model: "m", backupModel: "free" });
