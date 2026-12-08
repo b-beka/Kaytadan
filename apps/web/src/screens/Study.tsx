@@ -3,7 +3,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { buildQueue, formatInterval, preview, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
 import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
 import { playWord, plural, useUi } from "../lib/ui";
-import { IconClose, IconEdit, IconHelp, IconSpeak, IconUndo } from "../components/Icons";
+import { IconEdit, IconHelp, IconSpeak, IconUndo } from "../components/Icons";
+import { Sheet } from "../components/Sheet";
 import { mediaUrl } from "../lib/media";
 
 /** Resolves a card picture ("media:<hash>") to a displayable URL. */
@@ -96,6 +97,7 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }
     setNow(Date.now());
     toast(`${GRADES[g].n} — следующий показ через ${formatInterval(minutes)}`, { label: "Отменить", run: () => undo(u) });
   };
+  // the "how to study" guide opens by itself only on the first visit; "?" brings it back
   const closeHint = () => {
     try {
       localStorage.setItem(HINT_KEY, "1");
@@ -119,7 +121,7 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }
           </select>
           <span className="num">{current ? `Осталось ${queue.length} · сделано ${doneToday}` : "На сегодня всё"}</span>
         </div>
-        <button className="icon-btn" onClick={() => setHint((h) => !h)} aria-label="Подсказка по жестам" aria-expanded={hint}>
+        <button className="icon-btn" onClick={() => setHint(true)} aria-label="Как учиться" title="Как учиться">
           <IconHelp />
         </button>
       </div>
@@ -144,8 +146,6 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }
           lang={lang}
           reverse={prefs.reverse}
           autoAudio={prefs.autoAudio}
-          hint={hint}
-          onCloseHint={closeHint}
           onAnswer={(g) => onAnswer(current, g)}
           onUndo={() => undo()}
           onEdit={() => onEdit(current)}
@@ -155,6 +155,23 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }
       ) : (
         <div className="deckarea" />
       )}
+      <Sheet open={hint} title="Как учиться" onClose={closeHint}>
+        <ol className="intro">
+          <li><b>Нажмите на карточку</b>, чтобы увидеть перевод. Нажмите ещё раз, чтобы вернуться к слову.</li>
+          <li>
+            <b>Оцените, насколько легко вспомнили:</b> кнопками под карточкой или смахиванием.
+            <span className="intro-dirs">
+              <span><i className="again">←</i> Снова</span>
+              <span><i className="hard">↓</i> Трудно</span>
+              <span><i className="good">→</i> Хорошо</span>
+              <span><i className="easy">↑</i> Легко</span>
+            </span>
+          </li>
+          <li><b>Под каждой оценкой написано</b>, через сколько слово появится снова. Чем легче, тем позже.</li>
+          <li>На компьютере: <b>пробел</b> переворачивает, <b>стрелки</b> или <b>1–4</b> ставят оценку, <b>Ctrl+Z</b> отменяет.</li>
+        </ol>
+        <button className="btn primary" style={{ minHeight: 50 }} onClick={closeHint}>Понятно</button>
+      </Sheet>
     </div>
   );
 }
@@ -203,14 +220,12 @@ interface CardProps {
   lang: string;
   reverse: boolean;
   autoAudio: boolean;
-  hint: boolean;
-  onCloseHint: () => void;
   onAnswer: (g: Grade) => void;
   onUndo: () => void;
   onEdit: () => void;
 }
 
-function StudyCard({ card, ghosts, lang, reverse, autoAudio, hint, onCloseHint, onAnswer, onUndo, onEdit }: CardProps) {
+function StudyCard({ card, ghosts, lang, reverse, autoAudio, onAnswer, onUndo, onEdit }: CardProps) {
   const { haptic } = useUi();
   const [flipped, setFlipped] = useState(false);
   const swipeRef = useRef<HTMLDivElement>(null);
@@ -242,7 +257,7 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, hint, onCloseHint, 
       faces.forEach((f) => (f.style.borderColor = ""));
       return;
     }
-    v.textContent = GRADES[g].n;
+    v.textContent = `${GRADES[g].n} · через ${formatInterval(intervals[g])}`;
     v.style.color = `var(--${GRADES[g].k})`;
     v.style.opacity = String(strength);
     faces.forEach((f) => (f.style.borderColor = strength >= 1 ? `var(--${GRADES[g].k})` : ""));
@@ -402,28 +417,14 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, hint, onCloseHint, 
       <div className="sr-only" aria-live="polite">
         {flipped ? `Ответ: ${showTr ? card.word : (card.translation ?? "перевода нет")}${card.example ? `. Пример: ${card.example}` : ""}` : ""}
       </div>
-      {hint && (
-        <div className="hintbar">
-          <span>
-            Смахните: <b>→ помню</b>, <b>← не помню</b>, ↑ легко, ↓ трудно. На компьютере — стрелки и пробел.
-          </span>
-          <button className="icon-btn" onClick={onCloseHint} aria-label="Скрыть подсказку"><IconClose width={16} height={16} /></button>
-        </div>
-      )}
-      {flipped ? (
-        <div className="grades">
-          {GRADES.map((x, i) => (
-            <button key={x.k} className={`btn ${x.k}`} onClick={() => flyOut(i as Grade)}>
-              <b>{x.n}</b>
-              <small className="num">{formatInterval(intervals[i])}</small>
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div className="grades one">
-          <button className="btn primary" onClick={flip}>Показать ответ</button>
-        </div>
-      )}
+      <div className="grades">
+        {GRADES.map((x, i) => (
+          <button key={x.k} className={`btn ${x.k}`} onClick={() => flyOut(i as Grade)} aria-label={`${x.n}: снова через ${formatInterval(intervals[i])}`}>
+            <b>{x.n}</b>
+            <small className="num">через {formatInterval(intervals[i])}</small>
+          </button>
+        ))}
+      </div>
     </>
   );
 }

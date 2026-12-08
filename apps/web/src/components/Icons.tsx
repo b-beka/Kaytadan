@@ -55,3 +55,6 @@ export const IconEyedrop = (p: SVGProps<SVGSVGElement>) => (
 export const IconDoc = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></svg>
 );
+export const IconMore = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base({ strokeWidth: 2.6, ...p })}><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
+);

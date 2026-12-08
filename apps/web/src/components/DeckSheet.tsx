@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Deck } from "@kaytadan/core";
-import { db, uid } from "../lib/db";
+import { db, uid, updateDeck } from "../lib/db";
 import { useUi } from "../lib/ui";
 import { LIMITS, stamp } from "../lib/clock";
 import { Sheet } from "./Sheet";
@@ -30,6 +30,22 @@ function DeckForm({ deck, onClose, onCreated }: Omit<Props, "open">) {
   const { toast } = useUi();
   const [name, setName] = useState(deck?.name ?? "");
   const [lang, setLang] = useState(deck?.lang ?? "en-US");
+
+  const archive = async () => {
+    if (!deck) return;
+    await updateDeck(deck.id, { archived: !deck.archived });
+    toast(deck.archived ? `«${deck.name}» снова в списке` : `«${deck.name}» в архиве`, {
+      label: "Отменить",
+      run: () => updateDeck(deck.id, { archived: !!deck.archived }),
+    });
+    onClose();
+  };
+  const remove = async () => {
+    if (!deck) return;
+    await updateDeck(deck.id, { deleted: true });
+    toast(`«${deck.name}» удалена`, { label: "Отменить", run: () => updateDeck(deck.id, { deleted: false }) });
+    onClose();
+  };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,6 +79,12 @@ function DeckForm({ deck, onClose, onCreated }: Omit<Props, "open">) {
         </select>
       </div>
       <button type="submit" className="btn primary" style={{ minHeight: 50 }}>{deck ? "Сохранить" : "Создать"}</button>
+      {deck && (
+        <div className="danger-zone">
+          <button type="button" className="btn" onClick={archive}>{deck.archived ? "Вернуть из архива" : "В архив"}</button>
+          <button type="button" className="btn danger" onClick={remove}>Удалить колоду</button>
+        </div>
+      )}
     </form>
   );
 }

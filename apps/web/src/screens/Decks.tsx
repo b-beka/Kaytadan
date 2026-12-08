@@ -4,7 +4,7 @@ import { startOfDay, type Card, type Deck } from "@kaytadan/core";
 import { db, updateDeck } from "../lib/db";
 import { plural, useUi } from "../lib/ui";
 import { useEnrich } from "../lib/enrich";
-import { IconDoc, IconDownload, IconPlus, IconSearch } from "../components/Icons";
+import { IconDoc, IconDownload, IconMore, IconPlus, IconSearch } from "../components/Icons";
 
 interface Props {
   onOpen: (deck: Deck) => void;
@@ -102,7 +102,7 @@ export function Decks({ onOpen, onNewDeck, onEditDeck, onImport, onFromDoc, onEn
             ))}
             {!active.length && q && <p className="muted" style={{ textAlign: "center", padding: "24px 0" }}>Ничего не нашлось</p>}
           </div>
-          {active.length > 0 && <p className="hint-line">Смахните колоду влево, чтобы изменить, убрать в архив или удалить</p>}
+          {active.length > 0 && <p className="hint-line">Чтобы изменить или удалить колоду, нажмите ⋯ или смахните её влево</p>}
           {archived.length > 0 && (
             <>
               <button className="section-toggle" onClick={() => setShowArchived((v) => !v)} aria-expanded={showArchived}>
@@ -146,6 +146,7 @@ function DeckRow({ deck, stats, onOpen, onEdit }: {
 
   const setX = (x: number) => rowRef.current && (rowRef.current.style.transform = x ? `translateX(${x}px)` : "");
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest(".row-more")) return; // the "⋯" button handles its own click
     g.current = { x0: e.clientX, y0: e.clientY, dx: 0, active: true, horiz: null };
   };
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -224,6 +225,9 @@ function DeckRow({ deck, stats, onOpen, onEdit }: {
           <small className="num">{stats.total} {plural(stats.total, "слово", "слова", "слов")}</small>
         </span>
         <span className={`due num ${stats.due ? "" : "zero"}`} aria-label={`На сегодня: ${stats.due}`} title="Карточек на сегодня">{stats.due}</span>
+        <button className="icon-btn row-more" onClick={(e) => { e.stopPropagation(); close(); onEdit(); }} aria-label={`Колода «${deck.name}»: изменить или удалить`} title="Изменить или удалить">
+          <IconMore width={18} height={18} />
+        </button>
       </div>
     </div>
   );
