@@ -11,9 +11,13 @@ function serviceWorker(): Plugin {
     name: "kaytadan-service-worker",
     apply: "build",
     generateBundle(_options, bundle) {
-      // big optional parts (Excel and Anki readers) are cached on first use instead
+      // big optional parts (Excel, Anki, PDF and Word readers) are cached on first use instead
       const assets = Object.keys(bundle)
-        .filter((f) => !f.endsWith(".map") && !/xlsx|sql-wasm/.test(f))
+        .filter((f) => {
+          const c = bundle[f];
+          const source = c.type === "chunk" ? (c.facadeModuleId ?? "") : "";
+          return !f.endsWith(".map") && !/xlsx|sql-wasm|pdf|mammoth/.test(f + source);
+        })
         .map((f) => `/${f}`);
       const template = readFileSync(fileURLToPath(new URL("./src/sw.template.js", import.meta.url)), "utf8");
       const source = template

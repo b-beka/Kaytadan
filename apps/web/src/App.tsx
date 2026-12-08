@@ -12,6 +12,7 @@ import { ImportSheet } from "./components/ImportSheet";
 import { DeckSheet } from "./components/DeckSheet";
 import { AuthSheet, type AuthRequest } from "./components/AuthSheet";
 import { EnrichSheet } from "./components/EnrichSheet";
+import { DocSheet } from "./components/DocSheet";
 import { applyUpdate, onPwaChange, updateReady } from "./lib/pwa";
 import { IconCards, IconChart, IconDecks, IconPlus, IconUser } from "./components/Icons";
 
@@ -39,6 +40,7 @@ export function App() {
   const [deckSheet, setDeckSheet] = useState<{ deck?: Deck } | null>(null);
   const [auth, setAuth] = useState<AuthRequest | null>(null);
   const [enrichOpen, setEnrichOpen] = useState(false);
+  const [docOpen, setDocOpen] = useState(false);
 
   // Links from the admin: #invite=CODE opens registration, #reset=TOKEN opens the new-password form.
   // The secret is after "#", so it never reaches the server; we also remove it from the address bar.
@@ -121,6 +123,7 @@ export function App() {
             onNewDeck={() => setDeckSheet({})}
             onEditDeck={(deck) => setDeckSheet({ deck })}
             onImport={() => setImportOpen(true)}
+            onFromDoc={() => setDocOpen(true)}
             onEnrich={() => setEnrichOpen(true)}
           />
         )}
@@ -140,6 +143,7 @@ export function App() {
       <ImportSheet open={importOpen} decks={decks} onClose={() => setImportOpen(false)} onDone={(id) => { pickDeck(id); setTab("decks"); }} />
       <AuthSheet request={auth} onClose={() => setAuth(null)} />
       <EnrichSheet open={enrichOpen} onClose={() => setEnrichOpen(false)} />
+      <DocSheet open={docOpen} decks={decks} onClose={() => setDocOpen(false)} onDone={(id) => { pickDeck(id); setTab("decks"); }} onLogin={() => { setDocOpen(false); setAuth({ mode: "login" }); }} />
       <DeckSheet open={!!deckSheet} deck={deckSheet?.deck} onClose={() => setDeckSheet(null)} onCreated={pickDeck} />
     </div>
   );

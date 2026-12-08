@@ -14,6 +14,8 @@ export interface Config {
   webDir: string;
   /** public address, e.g. https://kaytadan.example.ts.net — used in password reset links */
   publicUrl: string | null;
+  /** other sites allowed to call the API through a proxy (comma-separated WEB_ORIGINS), e.g. the Vercel address */
+  webOrigins: string[];
   /** when false, everyone except the first user needs an invite code */
   openRegistration: boolean;
   sessionDays: number;
@@ -22,6 +24,11 @@ export interface Config {
   /** local AI for translations and checks; disabled when OLLAMA_MODEL is empty */
   ollamaUrl: string;
   ollamaModel: string | null;
+  /** cloud AI with an OpenAI-compatible API (default OpenRouter, free models) that turns documents into cards and tests */
+  aiUrl: string;
+  aiKey: string | null;
+  aiModel: string;
+  aiBackupModel: string;
   /** where pictures and recordings are stored, and how much each account may upload */
   mediaDir: string;
   mediaQuotaBytes: number;
@@ -39,10 +46,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     backupKeep: Number(env.BACKUP_KEEP ?? 14),
     webDir: path.resolve(serverRoot, env.WEB_DIR ?? "../web/dist"),
     publicUrl: env.PUBLIC_URL?.replace(/\/+$/, "") || null,
+    webOrigins: (env.WEB_ORIGINS ?? "").split(",").map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean),
     openRegistration: bool(env.OPEN_REGISTRATION, false),
     sessionDays: Number(env.SESSION_DAYS ?? 90),
     ollamaUrl: (env.OLLAMA_URL ?? "http://127.0.0.1:11434").replace(/\/+$/, ""),
     ollamaModel: env.OLLAMA_MODEL?.trim() || null,
+    aiUrl: (env.AI_URL ?? "https://openrouter.ai/api/v1").replace(/\/+$/, ""),
+    aiKey: env.AI_KEY?.trim() || null,
+    aiModel: env.AI_MODEL?.trim() || "google/gemma-4-31b-it:free",
+    aiBackupModel: env.AI_BACKUP_MODEL?.trim() || "openrouter/free",
     mediaDir: path.resolve(serverRoot, env.MEDIA_DIR ?? path.join(dataDir, "media")),
     mediaQuotaBytes: Number(env.MEDIA_QUOTA_MB ?? 500) * 1024 * 1024,
     allowedHosts: (env.ALLOWED_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),

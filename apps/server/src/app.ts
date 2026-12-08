@@ -10,6 +10,7 @@ import { makeRepo, type User } from "./repo.ts";
 import { BusyError, dummyHash, hashPassword, safeEqual, verifyPassword } from "./crypto.ts";
 import { makeSync, MAX_RECORDS_PER_USER } from "./sync.ts";
 import { makeDict } from "./dict.ts";
+import { GenError, makeGenerator, MAX_TEXT_CHARS, type Kind } from "./generate.ts";
 import { makeMedia, MEDIA_MAX_BYTES, MEDIA_TYPES, isHash } from "./media.ts";
 import { makePush, validTz, type PushSend, type PushSub } from "./push.ts";
 import { isValidRecord, SYNC_KINDS, type SyncChange } from "@kaytadan/core";
@@ -76,6 +77,7 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   const repo = makeRepo(db);
   const sync = makeSync(db);
   const dict = makeDict(db, { fetch: opts.fetch ?? fetch, ollamaUrl: cfg.ollamaUrl, ollamaModel: cfg.ollamaModel });
+  const gen = makeGenerator({ fetch: opts.fetch ?? fetch, url: cfg.aiUrl, key: cfg.aiKey, model: cfg.aiModel, backupModel: cfg.aiBackupModel });
   const media = makeMedia(db, cfg.mediaDir, cfg.mediaQuotaBytes);
   const push = makePush(db, cfg.dataDir, cfg.publicUrl ?? "mailto:kaytadan@localhost", opts.pushSend);
   const app = Fastify({
@@ -122,6 +124,13 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   // Hosts are compared after URL normalization, so "localhost:80" and "localhost" match for http.
   const allowedOrigins = new Set<string>();
   if (cfg.publicUrl) allowedOrigins.add(new URL(cfg.publicUrl).origin);
+  for (const o of cfg.webOrigins) {
+    try {
+      allowedOrigins.add(new URL(o).origin);
+    } catch {
+      app.log.warn(`WEB_ORIGINS: skipped "${o}"`);
+    }
+  }
   app.addHook("onRequest", async (req) => {
     if (!req.url.startsWith("/api/") || ["GET", "HEAD", "OPTIONS"].includes(req.method)) return;
     const origin = req.headers.origin;
@@ -150,7 +159,7 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   });
 
   app.setErrorHandler((err, req, reply) => {
-    if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message });
+    if (err instanceof HttpError || err instanceof GenError) return reply.code(err.status).send({ error: err.message });
     if (err instanceof BusyError) return reply.code(503).send({ error: "Сервер занят, попробуйте через несколько секунд" });
     const e = err as { validation?: unknown; statusCode?: number; message?: string };
     if (e.validation) return reply.code(400).send({ error: "Проверьте введённые данные" });
@@ -386,6 +395,38 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
       const u = needUser(req);
       const { word, lang, to = "ru", tr } = req.query;
       return dict.lookup(word, lang, to, tr || undefined, now(), u.id);
+    },
+  );
+
+  /* ---------- Cards and tests from a document ---------- */
+  app.get("/api/ai/status", async (req) => {
+    needUser(req);
+    return gen.status();
+  });
+
+  app.post<{ Body: { kind: Kind; text: string; count: number; lang: string } }>(
+    "/api/ai/generate",
+    {
+      config: { rateLimit: { max: 6, timeWindow: "1 minute" } },
+      bodyLimit: 256 * 1024,
+      schema: {
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["kind", "text", "count", "lang"],
+          properties: {
+            kind: { type: "string", enum: ["cards", "quiz"] },
+            text: str(50, MAX_TEXT_CHARS * 2),
+            count: { type: "integer", minimum: 3, maximum: 30 },
+            lang: { type: "string", pattern: "^[a-z]{2,3}$" },
+          },
+        },
+      },
+    },
+    async (req) => {
+      const u = needUser(req);
+      const { kind, text, count, lang } = req.body;
+      return gen.generate(u.id, kind, text, count, lang, now());
     },
   );
 

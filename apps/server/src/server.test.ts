@@ -154,6 +154,15 @@ describe("protection", () => {
     expect((await post("/api/admin/invites", undefined, s, { origin: "http://localhost" })).statusCode).toBe(200);
   });
 
+  it("allows the site address from WEB_ORIGINS (Vercel proxy)", async () => {
+    await app.close();
+    db.close();
+    await make({ WEB_ORIGINS: "https://kaytadan.vercel.app/, not a url" });
+    const s = await admin();
+    expect((await post("/api/admin/invites", undefined, s, { origin: "https://kaytadan.vercel.app" })).statusCode).toBe(200);
+    expect((await post("/api/admin/invites", undefined, s, { origin: "https://other.vercel.app" })).statusCode).toBe(403);
+  });
+
   it("admin endpoints are closed to regular users and guests", async () => {
     const a = await admin();
     const code = await invite(a);

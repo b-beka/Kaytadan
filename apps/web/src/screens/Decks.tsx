@@ -4,17 +4,18 @@ import { startOfDay, type Card, type Deck } from "@kaytadan/core";
 import { db, updateDeck } from "../lib/db";
 import { plural, useUi } from "../lib/ui";
 import { useEnrich } from "../lib/enrich";
-import { IconDownload, IconPlus, IconSearch } from "../components/Icons";
+import { IconDoc, IconDownload, IconPlus, IconSearch } from "../components/Icons";
 
 interface Props {
   onOpen: (deck: Deck) => void;
   onNewDeck: () => void;
   onEditDeck: (deck: Deck) => void;
   onImport: () => void;
+  onFromDoc: () => void;
   onEnrich: () => void;
 }
 
-export function Decks({ onOpen, onNewDeck, onEditDeck, onImport, onEnrich }: Props) {
+export function Decks({ onOpen, onNewDeck, onEditDeck, onImport, onFromDoc, onEnrich }: Props) {
   const { prefs } = useUi();
   const enrich = useEnrich();
   const enrichText = [
@@ -61,6 +62,9 @@ export function Decks({ onOpen, onNewDeck, onEditDeck, onImport, onEnrich }: Pro
       <div className="scr-head">
         <h2>Колоды</h2>
         <div className="acts">
+          <button className="icon-btn" onClick={onFromDoc} aria-label="Карточки и тест из документа" title="Из документа">
+            <IconDoc />
+          </button>
           <button className="icon-btn" onClick={onImport} aria-label="Импорт слов">
             <IconDownload />
           </button>
