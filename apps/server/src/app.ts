@@ -10,7 +10,7 @@ import { makeRepo, type User } from "./repo.ts";
 import { BusyError, dummyHash, hashPassword, safeEqual, verifyPassword } from "./crypto.ts";
 import { makeSync, MAX_RECORDS_PER_USER } from "./sync.ts";
 import { makeDict } from "./dict.ts";
-import { GenError, makeGenerator, MAX_TEXT_CHARS, type Focus, type Kind, type OptionItem } from "./generate.ts";
+import { GenError, makeGenerator, MAX_TEXT_CHARS, type CheckItem, type Focus, type Kind, type OptionItem } from "./generate.ts";
 import { makeMedia, MEDIA_MAX_BYTES, MEDIA_TYPES, isHash } from "./media.ts";
 import { makePush, validTz, type PushSend, type PushSub } from "./push.ts";
 import { makeSocial, SocialError } from "./social.ts";
@@ -479,6 +479,16 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
       },
     },
     async (req) => gen.options(needUser(req).id, req.body.items, req.body.lang, now()),
+  );
+
+  // is a typed answer right in meaning (a synonym, another translation)? asked only when the letters didn't match
+  app.post<{ Body: CheckItem }>(
+    "/api/ai/check",
+    {
+      config: { rateLimit: { max: 40, timeWindow: "1 minute" } },
+      schema: body({ q: str(1, 500), expected: str(1, 500), given: str(1, 300) }, ["q", "expected", "given"]),
+    },
+    async (req) => gen.check(needUser(req).id, req.body, now()),
   );
 
   /* ---------- Friends ---------- */

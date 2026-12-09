@@ -5,6 +5,7 @@ import {
   type Deck, type LearnCard, type PracticeItem, type Verdict,
 } from "@kaytadan/core";
 import { db } from "../lib/db";
+import { useMeaningCheck, type Meaning } from "../lib/meaning";
 import { playWord, plural, useUi } from "../lib/ui";
 import { Sheet } from "./Sheet";
 import { IconSpeak } from "./Icons";
@@ -128,15 +129,15 @@ function Runner({ mode, items, lang, onMenu }: { mode: Mode; items: PracticeItem
     setRound((r) => r + 1);
   };
   if (result) return <Summary r={result} onAgain={again} onMenu={onMenu} />;
-  const p = { items, lang, onDone: setResult, key: round };
+  const p = { items, lang, onDone: setResult };
   return (
     <>
-      {mode === "cram" && <Cram {...p} />}
-      {mode === "learn" && <Learn {...p} />}
-      {mode === "pairs" && <Pairs {...p} />}
-      {mode === "truefalse" && <TrueFalseMode {...p} />}
-      {mode === "dictation" && <Dictation {...p} />}
-      {mode === "build" && <Build {...p} />}
+      {mode === "cram" && <Cram key={round} {...p} />}
+      {mode === "learn" && <Learn key={round} {...p} />}
+      {mode === "pairs" && <Pairs key={round} {...p} />}
+      {mode === "truefalse" && <TrueFalseMode key={round} {...p} />}
+      {mode === "dictation" && <Dictation key={round} {...p} />}
+      {mode === "build" && <Build key={round} {...p} />}
     </>
   );
 }
@@ -243,6 +244,9 @@ function Learn({ items, onDone }: ModeProps) {
   const [chosen, setChosen] = useState<number | null>(null);
   const [given, setGiven] = useState("");
   const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [meaning, setMeaning] = useState<Meaning | null>(null);
+  const ai = useMeaningCheck();
   const input = useRef<HTMLInputElement>(null);
   const cur = queue[0];
   const pool = useMemo(() => items.map((i) => i.a), [items]);
@@ -263,6 +267,7 @@ function Learn({ items, onDone }: ModeProps) {
     setChosen(null);
     setGiven("");
     setVerdict(null);
+    setMeaning(null);
     if (!r.queue.length) onDone({ title: "Выучено", big: `${items.length}`, line: `${plural(items.length, "карточка", "карточки", "карточек")} · ошибок ${nextMisses.length}`, misses: uniq(nextMisses) });
     else setQueue(r.queue);
   };
@@ -287,25 +292,36 @@ function Learn({ items, onDone }: ModeProps) {
       ) : (
         <form
           className="type-form"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
+            if (checking) return;
             if (verdict) return next();
-            setVerdict(checkAnswer(given, cur.item.a));
+            if (!given.trim()) return;
+            let v = checkAnswer(given, cur.item.a);
+            if (v === "wrong" && ai.on) {
+              setChecking(true);
+              const m = await ai.check(cur.item.q, cur.item.a, given);
+              setChecking(false);
+              setMeaning(m);
+              if (m?.ok) v = "right";
+            }
+            setVerdict(v);
           }}
         >
-          <input ref={input} value={given} onChange={(e) => setGiven(e.target.value)} readOnly={!!verdict} placeholder="Ваш ответ" aria-label="Ваш ответ" autoComplete="off" autoCapitalize="off" spellCheck={false} />
-          <button className="btn">{verdict ? "Дальше" : "Проверить"}</button>
+          <input ref={input} value={given} onChange={(e) => setGiven(e.target.value)} readOnly={!!verdict || checking} placeholder="Ваш ответ" aria-label="Ваш ответ" autoComplete="off" autoCapitalize="off" spellCheck={false} />
+          <button className="btn" disabled={checking}>{checking ? "Проверяю…" : verdict ? "Дальше" : "Проверить"}</button>
         </form>
       )}
       {answered && (
         <>
           <p className={`p-verdict ${right ? "good" : "again"}`}>
-            {right ? (verdict === "close" ? "Верно, с небольшой опечаткой" : "Верно") : `Неверно. Правильно: ${cur.item.a}`}
+            {right ? (meaning?.ok ? `Верно по смыслу. Ожидалось: ${cur.item.a}` : verdict === "close" ? "Верно, с небольшой опечаткой" : "Верно") : `Неверно. Правильно: ${cur.item.a}`}
           </p>
+          {meaning?.why && cur.step === "type" && <p className="type-why" style={{ textAlign: "center", margin: 0 }}>{meaning.why}</p>}
           {cur.step === "choice" && <button className="btn primary" onClick={next}>Дальше</button>}
         </>
       )}
-      {cur.step === "type" && !verdict && (
+      {cur.step === "type" && !verdict && !checking && (
         <button className="link-btn" style={{ justifySelf: "center" }} onClick={() => setVerdict("wrong")}>Не знаю, показать ответ</button>
       )}
     </div>

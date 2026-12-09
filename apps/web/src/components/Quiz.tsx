@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { checkAnswer, shuffle, type Verdict } from "@kaytadan/core";
+import { useMeaningCheck, type Meaning } from "../lib/meaning";
 
 export interface ChoiceQuestion { q: string; options: string[]; answer: number; explain?: string }
 export interface TypedQuestion { q: string; a: string; explain?: string }
@@ -107,6 +108,9 @@ export function TypedQuiz({ items, onNew, newLabel = "Другой тест" }: 
   const [given, setGiven] = useState("");
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [misses, setMisses] = useState<Miss[]>([]);
+  const [checking, setChecking] = useState(false);
+  const [meaning, setMeaning] = useState<Meaning | null>(null);
+  const ai = useMeaningCheck();
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -118,21 +122,31 @@ export function TypedQuiz({ items, onNew, newLabel = "Другой тест" }: 
     setI(0);
     setGiven("");
     setVerdict(null);
+    setMeaning(null);
     setMisses([]);
   };
   if (i >= order.length) return <Score right={order.length - misses.length} total={order.length} misses={misses} onNew={onNew} onRestart={restart} newLabel={newLabel} />;
 
   const q = order[i];
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (checking) return;
     if (verdict) {
       setI(i + 1);
       setGiven("");
       setVerdict(null);
+      setMeaning(null);
       return;
     }
     if (!given.trim()) return;
-    const v = checkAnswer(given, q.a);
+    let v = checkAnswer(given, q.a);
+    if (v === "wrong" && ai.on) {
+      setChecking(true);
+      const m = await ai.check(q.q, q.a, given);
+      setChecking(false);
+      setMeaning(m);
+      if (m?.ok) v = "right";
+    }
     setVerdict(v);
     if (v === "wrong") setMisses((m) => [...m, { q: q.q, right: q.a, given: given.trim() }]);
   };
@@ -144,13 +158,14 @@ export function TypedQuiz({ items, onNew, newLabel = "Другой тест" }: 
       </div>
       <p className="quiz-q">{q.q}</p>
       <form className="type-form" onSubmit={submit}>
-        <input ref={input} value={given} onChange={(e) => setGiven(e.target.value)} readOnly={!!verdict} placeholder="Ваш ответ" aria-label="Ваш ответ" autoComplete="off" autoCapitalize="off" spellCheck={false} />
-        <button type="submit" className="btn primary">{verdict ? (i === order.length - 1 ? "Результат" : "Дальше") : "Ответить"}</button>
+        <input ref={input} value={given} onChange={(e) => setGiven(e.target.value)} readOnly={!!verdict || checking} placeholder="Ваш ответ" aria-label="Ваш ответ" autoComplete="off" autoCapitalize="off" spellCheck={false} />
+        <button type="submit" className="btn primary" disabled={checking}>{checking ? "Проверяю…" : verdict ? (i === order.length - 1 ? "Результат" : "Дальше") : "Ответить"}</button>
       </form>
       {verdict && (
         <div className="type-result" role="status" style={{ justifyItems: "start" }}>
-          <b className={VERDICT[verdict][1]}>{VERDICT[verdict][0]}</b>
-          {verdict !== "right" && <span>Правильно: <b>{q.a}</b></span>}
+          <b className={VERDICT[verdict][1]}>{meaning?.ok ? "Верно по смыслу" : VERDICT[verdict][0]}</b>
+          {(verdict !== "right" || meaning?.ok) && <span>{meaning?.ok ? "Ожидалось" : "Правильно"}: <b>{q.a}</b></span>}
+          {meaning?.why && <span className="type-why">{meaning.why}</span>}
           {q.explain && <p className="note" style={{ margin: 0 }}>{q.explain}</p>}
         </div>
       )}

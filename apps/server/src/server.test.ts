@@ -833,3 +833,27 @@ describe("shared decks and votes", () => {
     expect((await get(`/api/rooms/${room}/decks`, a)).json().decks).toEqual([]);
   });
 });
+
+describe("meaning check of typed answers", () => {
+  it("needs an account, checks the input and answers with the AI's verdict", async () => {
+    await app.close();
+    db.close();
+    db = openDb(":memory:");
+    const fake = (async () =>
+      new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true,"why":"Синоним"}' } }] }))) as unknown as typeof fetch;
+    app = await buildApp(loadConfig({ WEB_DIR: "does-not-exist", AI_KEY: "k" }), db, { now: () => clock, setupToken: SETUP, fetch: fake });
+    const item = { q: "huge", expected: "огромный", given: "очень большой" };
+    expect((await post("/api/ai/check", item)).statusCode).toBe(401);
+    const me = await admin();
+    expect((await post("/api/ai/check", { ...item, given: "" }, me)).statusCode).toBe(400);
+    const res = await post("/api/ai/check", item, me);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ ok: true, why: "Синоним" });
+  });
+
+  it("says so when the AI is not set up", async () => {
+    const me = await admin();
+    const res = await post("/api/ai/check", { q: "huge", expected: "огромный", given: "большой" }, me);
+    expect(res.statusCode).toBe(503);
+  });
+});

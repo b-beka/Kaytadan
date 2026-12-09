@@ -2,6 +2,7 @@ import { useRef } from "react";
 import type { Prefs } from "@kaytadan/core";
 import { db, exportAll, importAll, setPrefs, wipeAll, type Backup } from "../lib/db";
 import { useUi } from "../lib/ui";
+import { useMeaningCheck } from "../lib/meaning";
 import { LookPanel } from "../components/LookPanel";
 import { LANGS } from "../components/DeckSheet";
 import { AccountSection } from "../components/AccountSection";
@@ -17,6 +18,7 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
 
 export function Profile({ onAuth }: { onAuth: (mode: AuthMode) => void }) {
   const { prefs, toast, haptic } = useUi();
+  const ai = useMeaningCheck();
   const fileRef = useRef<HTMLInputElement>(null);
   const set = (patch: Partial<Prefs> | ((p: Prefs) => Partial<Prefs>)) => {
     setPrefs(patch);
@@ -94,6 +96,12 @@ export function Profile({ onAuth }: { onAuth: (mode: AuthMode) => void }) {
           <span><b>Дополнять слова из словарей</b><small>Транскрипция, пример, произношение — когда есть связь с сервером</small></span>
           <Switch on={prefs.autoEnrich} label="Дополнять слова" onChange={(v) => set({ autoEnrich: v })} />
         </div>
+        {ai.available && (
+          <div className="set-row">
+            <span><b>Проверять ответы по смыслу</b><small>Если письменный ответ не совпал буква в букву, ИИ сервера решит, подходит ли он: синоним или другой перевод засчитается. Карточка и ваш ответ отправляются в сервис ИИ.</small></span>
+            <Switch on={prefs.meaningCheck} label="Проверять ответы по смыслу" onChange={(v) => set({ meaningCheck: v })} />
+          </div>
+        )}
         <div className="set-row">
           <span><b>Мой язык</b><small>На него переводит ИИ, если он подключён</small></span>
           <select value={prefs.nativeLang} onChange={(e) => set({ nativeLang: e.target.value })} aria-label="Мой язык">

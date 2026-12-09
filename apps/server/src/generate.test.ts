@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clean, cleanOptions, DAILY_GENERATIONS_PER_USER, makeGenerator, pickJson } from "./generate.ts";
+import { clean, cleanCheck, cleanOptions, DAILY_CHECKS_PER_USER, DAILY_GENERATIONS_PER_USER, makeGenerator, pickJson } from "./generate.ts";
 
 const DOC = "Алгоритм — это конечная последовательность шагов. Переменная хранит значение. ".repeat(3);
 const reply = (content: unknown, status = 200) =>
@@ -87,5 +87,46 @@ describe("options", () => {
     expect(sent[0]).toContain("Основание Казахского ханства");
     await g.generate("u1", "cards", DOC, 5, "ru", 0, "dates");
     expect(sent[1]).toContain("important dates");
+  });
+});
+
+describe("meaning check", () => {
+  const item = { q: "huge", expected: "огромный", given: "очень большой" };
+
+  it("asks the AI once per card and answer, then remembers the verdict", async () => {
+    let calls = 0, prompt = "";
+    const f = (async (_url: string, init: RequestInit) => {
+      calls++;
+      prompt = JSON.parse(String(init.body)).messages[0].content;
+      return new Response(JSON.stringify({ choices: [{ message: { content: '```json\n{"ok":true,"why":"Синоним"}\n```' } }] }));
+    }) as unknown as typeof fetch;
+    const g = gen(f);
+    expect(await g.check("u1", item, 0)).toEqual({ ok: true, why: "Синоним" });
+    expect(await g.check("u2", { ...item, given: "Очень  большой!" }, 0)).toEqual({ ok: true, why: "Синоним" });
+    expect(calls).toBe(1);
+    expect(prompt).toContain("<card>");
+    expect(prompt).toContain("очень большой");
+    // an empty answer is wrong without asking
+    expect(await g.check("u1", { ...item, given: " ?! " }, 0)).toEqual({ ok: false, why: "" });
+    expect(calls).toBe(1);
+  });
+
+  it("never accepts on an unclear reply", () => {
+    expect(cleanCheck({ ok: false, why: "Другое значение" })).toEqual({ ok: false, why: "Другое значение" });
+    expect(() => cleanCheck({ ok: "yes" })).toThrow();
+    expect(() => cleanCheck(null)).toThrow();
+  });
+
+  it("has its own daily limit, separate from generations", async () => {
+    let n = 0;
+    const f = (async () => new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":false,"why":"нет"}' } }] }))) as unknown as typeof fetch;
+    const g = gen(f);
+    for (; n < DAILY_CHECKS_PER_USER; n++) await g.check("u1", { ...item, given: `ответ ${n}` }, 0);
+    await expect(g.check("u1", { ...item, given: "ещё один" }, 0)).rejects.toMatchObject({ status: 429 });
+    // generations are still allowed
+    const cards = await gen(reply({ cards: [{ word: "a", translation: "b" }] })).generate("u1", "cards", DOC, 3, "ru", 0);
+    expect(cards.kind).toBe("cards");
+    // and the next day checks work again
+    expect(await g.check("u1", { ...item, given: "завтра" }, 86_400_000)).toEqual({ ok: false, why: "нет" });
   });
 });

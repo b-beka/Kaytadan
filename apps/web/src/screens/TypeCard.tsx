@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { checkAnswer, formatInterval, preview, type Card, type Grade, type Verdict } from "@kaytadan/core";
 import { playWord, useUi } from "../lib/ui";
+import { useMeaningCheck, type Meaning } from "../lib/meaning";
 import { IconEdit, IconSpeak } from "../components/Icons";
 
 /** What the student sees and what they must type: the translation side when studying in reverse. */
@@ -31,6 +32,9 @@ export function TypeCard({ card, lang, reverse, subject, stateLabel, onAnswer, o
   const [given, setGiven] = useState("");
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [grade, setGrade] = useState<Grade>(0);
+  const [checking, setChecking] = useState(false);
+  const [meaning, setMeaning] = useState<Meaning | null>(null);
+  const ai = useMeaningCheck();
   const input = useRef<HTMLInputElement>(null);
   const intervals = preview(card, Date.now(), prefs.algorithm);
 
@@ -44,14 +48,22 @@ export function TypeCard({ card, lang, reverse, subject, stateLabel, onAnswer, o
     haptic(v === "right" ? 8 : 16);
     if (prefs.autoAudio && !reverse) playWord(card.word, lang, card.audioUrl);
   };
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (checking) return;
     if (verdict) return onAnswer(grade);
     if (!given.trim()) return input.current?.focus();
-    check(checkAnswer(given, expect));
+    const v = checkAnswer(given, expect);
+    if (v !== "wrong" || !ai.on) return check(v);
+    // letters don't match: maybe it's a synonym or another translation
+    setChecking(true);
+    const m = await ai.check(ask, expect, given);
+    setChecking(false);
+    setMeaning(m);
+    check(m?.ok ? "right" : "wrong");
   };
 
-  const r = verdict ? RESULT[verdict] : null;
+  const r = verdict ? (meaning?.ok ? { ...RESULT.right, title: "Верно по смыслу" } : RESULT[verdict]) : null;
   return (
     <>
       <div className="deckarea">
@@ -70,7 +82,9 @@ export function TypeCard({ card, lang, reverse, subject, stateLabel, onAnswer, o
               <div className="type-result" role="status">
                 <b className={r.cls}>{r.title}</b>
                 {verdict !== "right" && given && <span className="type-given">Вы написали: <s>{given}</s></span>}
+                {meaning?.ok && <span className="type-given">Вы написали: {given}</span>}
                 <span className="type-expect">{expect}</span>
+                {meaning?.why && <span className="type-why">{meaning.why}</span>}
                 {card.example && <p className="ex">{card.example}</p>}
               </div>
             )}
@@ -83,7 +97,7 @@ export function TypeCard({ card, lang, reverse, subject, stateLabel, onAnswer, o
           ref={input}
           value={given}
           onChange={(e) => setGiven(e.target.value)}
-          readOnly={!!verdict}
+          readOnly={!!verdict || checking}
           placeholder="Ваш ответ"
           aria-label="Ваш ответ"
           autoComplete="off"
@@ -97,11 +111,11 @@ export function TypeCard({ card, lang, reverse, subject, stateLabel, onAnswer, o
             Дальше <small className="num">· через {formatInterval(intervals[grade])}</small>
           </button>
         ) : (
-          <button type="submit" className="btn primary">Проверить</button>
+          <button type="submit" className="btn primary" disabled={checking}>{checking ? "Проверяю по смыслу…" : "Проверить"}</button>
         )}
       </form>
       <div className="type-extra">
-        {!verdict && (
+        {!verdict && !checking && (
           <button type="button" className="link-btn" onClick={() => check("wrong")}>Не знаю, показать ответ</button>
         )}
         {verdict && verdict !== "right" && given.trim() && grade !== 2 && (

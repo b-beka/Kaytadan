@@ -109,6 +109,8 @@ export interface Prefs {
   nativeLang: string;
   /** scheduling algorithm */
   algorithm: Algorithm;
+  /** when a typed answer doesn't match letter by letter, ask the server's AI whether it is right in meaning */
+  meaningCheck: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -120,4 +122,5 @@ export const DEFAULT_PREFS: Prefs = {
   autoEnrich: true,
   nativeLang: "ru",
   algorithm: "fsrs",
+  meaningCheck: true,
 };
