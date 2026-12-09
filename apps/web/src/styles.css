@@ -292,6 +292,22 @@ details.more[open] summary::after { transform: rotate(45deg); }
 .folder-btn { justify-self: center; display: inline-flex; align-items: center; cursor: pointer; margin-top: -4px; }
 .batch-item { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
 .batch-item .num { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.friends { display: grid; gap: 18px; }
+.block-sec { display: grid; gap: 8px; }
+.friend-req { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; }
+.friend-req + .friend-req, .board-row + .board-row { border-top: 1px solid var(--line); }
+.friend-req .r { display: flex; gap: 6px; }
+.link-btn.primary-link { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.board-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 0; background: none; text-align: left; color: var(--ink); font: inherit; }
+.board-row.me { background: var(--accent-soft); }
+.board-row .place { color: var(--muted); font-weight: 600; text-align: center; }
+.board-row .who { display: grid; gap: 2px; min-width: 0; }
+.board-row .who b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-row .who b small, .board-row .who > small { color: var(--muted); font-weight: 400; font-size: 12.5px; }
+.board-row .pts { font-weight: 600; font-size: 16px; }
+.board-row .pts small { font-weight: 400; color: var(--muted); font-size: 12px; }
+.check-row { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; }
+.check-row input { width: 18px; height: 18px; accent-color: var(--ink); }
 .link-btn:disabled { opacity: .4; cursor: default; }
 .sv { position: relative; aspect-ratio: 1.6; border-radius: 6px; cursor: crosshair; touch-action: none; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), hsl(var(--h, 0) 100% 50%); }
 .thumb { position: absolute; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); transform: translate(-50%, -50%); pointer-events: none; }

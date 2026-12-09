@@ -1,12 +1,33 @@
+import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { startOfDay } from "@kaytadan/core";
 import { db } from "../lib/db";
 import { plural } from "../lib/ui";
+import { Friends } from "./Friends";
 
 const DAY = 86_400_000;
 const WEEKDAYS = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
 
-export function Stats() {
+/** Progress tab: the user's own numbers, or friends and the rating. */
+export function Stats({ onLogin }: { onLogin: () => void }) {
+  const [view, setView] = useState<"me" | "friends">(() => (sessionStorage.getItem("kaytadan-stats") === "friends" ? "friends" : "me"));
+  const pick = (v: "me" | "friends") => {
+    setView(v);
+    sessionStorage.setItem("kaytadan-stats", v);
+  };
+  return (
+    <>
+      <div className="scr-head"><h2>Прогресс</h2></div>
+      <div className="seg" role="group" aria-label="Чей прогресс" style={{ ["--n" as string]: 2, marginBottom: 14 }}>
+        <button aria-pressed={view === "me"} onClick={() => pick("me")}>Мой</button>
+        <button aria-pressed={view === "friends"} onClick={() => pick("friends")}>Друзья</button>
+      </div>
+      {view === "me" ? <MyStats /> : <Friends onLogin={onLogin} />}
+    </>
+  );
+}
+
+function MyStats() {
   const reviews = useLiveQuery(() => db.reviews.filter((r) => !r.deleted).toArray(), []);
   const cards = useLiveQuery(() => db.cards.toArray(), []);
   const decks = useLiveQuery(() => db.decks.toArray(), []);
@@ -54,7 +75,6 @@ export function Stats() {
 
   return (
     <>
-      <div className="scr-head"><h2>Прогресс</h2></div>
       <div className="tiles">
         <div className="tile-stat"><b className="num">{streak}</b><span>{plural(streak, "день", "дня", "дней")} подряд</span></div>
         <div className="tile-stat"><b className="num">{live.length}</b><span>{plural(live.length, "слово", "слова", "слов")} · выучено {known}</span></div>

@@ -15,6 +15,8 @@ import { EnrichSheet } from "./components/EnrichSheet";
 import { DocSheet } from "./components/DocSheet";
 import { TestSheet } from "./components/TestSheet";
 import { applyUpdate, onPwaChange, updateReady } from "./lib/pwa";
+import { useAccount } from "./lib/account";
+import { api, ApiError } from "./lib/api";
 import { IconCards, IconChart, IconDecks, IconPlus, IconUser } from "./components/Icons";
 
 type Tab = "study" | "decks" | "stats" | "me";
@@ -25,9 +27,11 @@ function sharedWord(text: string): string {
   return line.replace(/^["«“„'(]+|["»”'),.;:!?]+$/g, "").slice(0, 100);
 }
 const DECK_KEY = "kaytadan-deck";
+const FRIEND_KEY = "kaytadan-friend";
 
 export function App() {
   const { haptic, toast } = useUi();
+  const { user } = useAccount();
   const [tab, setTab] = useState<Tab>("study");
   const [deckId, setDeckIdState] = useState<string | null>(() => {
     try {
@@ -50,7 +54,13 @@ export function App() {
   useEffect(() => {
     const h = new URLSearchParams(location.hash.slice(1));
     const q = new URLSearchParams(location.search);
-    const invite = h.get("invite"), reset = h.get("reset");
+    const invite = h.get("invite"), reset = h.get("reset"), friend = h.get("friend");
+    if (friend) {
+      // handled once the account is known: right away if signed in, after signing in otherwise
+      sessionStorage.setItem(FRIEND_KEY, friend);
+      setTab("stats");
+      sessionStorage.setItem("kaytadan-stats", "friends");
+    }
     if (invite) {
       setAuth({ mode: "register", invite });
       setTab("me");
@@ -64,8 +74,20 @@ export function App() {
     if (location.pathname === "/share") {
       setWordSheet({ word: sharedWord(q.get("text") || q.get("title") || "") });
     }
-    if (invite || reset || q.size || location.pathname !== "/") history.replaceState(null, "", "/");
+    if (invite || reset || friend || q.size || location.pathname !== "/") history.replaceState(null, "", "/");
   }, []);
+
+  // "add me as a friend" link: send the request as soon as we know who is signed in
+  useEffect(() => {
+    const code = sessionStorage.getItem(FRIEND_KEY);
+    if (!code) return;
+    // not signed in (or not known yet): the Friends screen offers to sign in, then this runs again
+    if (!user) return;
+    sessionStorage.removeItem(FRIEND_KEY);
+    api<{ result: "sent" | "friends"; person: { login: string } }>("/api/friends/request", { body: { code } })
+      .then((r) => toast(r.result === "friends" ? `Вы теперь друзья с ${r.person.login}` : `Заявка в друзья отправлена: ${r.person.login}`))
+      .catch((e) => toast(e instanceof ApiError ? e.message : "Не удалось отправить заявку в друзья"));
+  }, [user, toast]);
 
   // a new version was downloaded in the background: offer to switch to it
   useEffect(
@@ -130,7 +152,7 @@ export function App() {
             onEnrich={() => setEnrichOpen(true)}
           />
         )}
-        {tab === "stats" && <Stats />}
+        {tab === "stats" && <Stats onLogin={() => setAuth({ mode: "login" })} />}
         {tab === "me" && <Profile onAuth={(mode) => setAuth({ mode })} />}
       </main>
 

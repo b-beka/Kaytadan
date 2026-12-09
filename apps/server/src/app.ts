@@ -13,6 +13,7 @@ import { makeDict } from "./dict.ts";
 import { GenError, makeGenerator, MAX_TEXT_CHARS, type Focus, type Kind, type OptionItem } from "./generate.ts";
 import { makeMedia, MEDIA_MAX_BYTES, MEDIA_TYPES, isHash } from "./media.ts";
 import { makePush, validTz, type PushSend, type PushSub } from "./push.ts";
+import { makeSocial, SocialError } from "./social.ts";
 import { isValidRecord, SYNC_KINDS, type SyncChange } from "@kaytadan/core";
 
 declare module "fastify" {
@@ -75,6 +76,7 @@ const IP_LITERAL = /^(\d{1,3}(\.\d{1,3}){3}|\[?[0-9a-f:]+\]?)$/i;
 export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   const now = opts.now ?? Date.now;
   const repo = makeRepo(db);
+  const social = makeSocial(db);
   const sync = makeSync(db);
   const dict = makeDict(db, { fetch: opts.fetch ?? fetch, ollamaUrl: cfg.ollamaUrl, ollamaModel: cfg.ollamaModel });
   const gen = makeGenerator({ fetch: opts.fetch ?? fetch, url: cfg.aiUrl, key: cfg.aiKey, model: cfg.aiModel, backupModel: cfg.aiBackupModel });
@@ -159,7 +161,7 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   });
 
   app.setErrorHandler((err, req, reply) => {
-    if (err instanceof HttpError || err instanceof GenError) return reply.code(err.status).send({ error: err.message });
+    if (err instanceof HttpError || err instanceof GenError || err instanceof SocialError) return reply.code(err.status).send({ error: err.message });
     if (err instanceof BusyError) return reply.code(503).send({ error: "Сервер занят, попробуйте через несколько секунд" });
     const e = err as { validation?: unknown; statusCode?: number; message?: string };
     if (e.validation) return reply.code(400).send({ error: "Проверьте введённые данные" });
@@ -460,6 +462,63 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
       },
     },
     async (req) => gen.options(needUser(req).id, req.body.items, req.body.lang, now()),
+  );
+
+  /* ---------- Friends ---------- */
+  const idBody = body({ id: str(1, 64) }, ["id"]);
+  app.get("/api/friends", async (req) => {
+    const u = needUser(req);
+    const code = social.myCode(u.id);
+    return { code, url: `${origin(req)}/#friend=${code}`, hidden: social.profile(u.id).hidden, ...social.list(u.id) };
+  });
+  app.post<{ Body: { login?: string; code?: string } }>(
+    "/api/friends/request",
+    { ...strict, schema: body({ login: str(1, 32), code: str(4, 16) }, []) },
+    async (req) => {
+      const u = needUser(req);
+      if (!req.body.login && !req.body.code) throw new HttpError(400, "Укажите логин друга");
+      return social.request(u.id, req.body, now());
+    },
+  );
+  app.post<{ Body: { id: string } }>("/api/friends/accept", { schema: idBody }, async (req) => {
+    social.accept(needUser(req).id, req.body.id, now());
+    return { ok: true };
+  });
+  app.post<{ Body: { id: string } }>("/api/friends/decline", { schema: idBody }, async (req) => {
+    social.decline(needUser(req).id, req.body.id);
+    return { ok: true };
+  });
+  app.post<{ Body: { id: string } }>("/api/friends/cancel", { schema: idBody }, async (req) => {
+    social.cancel(needUser(req).id, req.body.id);
+    return { ok: true };
+  });
+  app.post<{ Body: { id: string } }>("/api/friends/remove", { schema: idBody }, async (req) => {
+    social.remove(needUser(req).id, req.body.id);
+    return { ok: true };
+  });
+  app.get("/api/friends/board", async (req) => {
+    const u = needUser(req);
+    return { days: 7, rows: social.board(u.id, u.login, now()) };
+  });
+  app.get<{ Params: { id: string } }>("/api/friends/:id/stats", async (req) => {
+    const u = needUser(req);
+    const id = req.params.id;
+    if (id !== u.id && !social.areFriends(u.id, id)) throw new HttpError(403, "Прогресс видят только друзья");
+    if (id !== u.id && social.profile(id).hidden) throw new HttpError(403, "Пользователь скрыл свой прогресс");
+    return social.stats(id, now());
+  });
+  app.post<{ Body: { hidden?: boolean; tz?: string } }>(
+    "/api/friends/profile",
+    { schema: body({ hidden: { type: "boolean" }, tz: str(1, 64) }, []) },
+    async (req) => {
+      const u = needUser(req);
+      if (req.body.tz !== undefined) {
+        if (!validTz(req.body.tz)) throw new HttpError(400, "Неизвестный часовой пояс");
+        social.setTz(u.id, req.body.tz);
+      }
+      if (req.body.hidden !== undefined) social.setHidden(u.id, req.body.hidden);
+      return { ok: true, hidden: social.profile(u.id).hidden };
+    },
   );
 
   /* ---------- Media ---------- */

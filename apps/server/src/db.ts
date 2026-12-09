@@ -75,6 +75,29 @@ const MIGRATIONS: string[] = [
     last_day TEXT,
     created_at INTEGER NOT NULL
   );`,
+  // v7: friends — a personal link code, pending requests, friendships (one row per direction) and privacy
+  `CREATE TABLE friend_codes (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    code TEXT NOT NULL UNIQUE
+  );
+  CREATE TABLE friend_requests (
+    from_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    to_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (from_id, to_id)
+  );
+  CREATE INDEX friend_requests_to ON friend_requests(to_id);
+  CREATE TABLE friends (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    friend_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    since INTEGER NOT NULL,
+    PRIMARY KEY (user_id, friend_id)
+  );
+  CREATE TABLE profiles (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    hide_progress INTEGER NOT NULL DEFAULT 0,
+    tz TEXT
+  );`,
 ];
 
 export type DB = DatabaseSync;

@@ -624,3 +624,54 @@ describe("reminders", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe("friends", () => {
+  async function friendPair() {
+    const a = await admin();
+    const code = await invite(a);
+    const b = sessionOf(await post("/api/auth/register", { login: "dana", password: "correct-horse", invite: code }));
+    return { a, b };
+  }
+  const sync = (cookie: string, changes: object[]) =>
+    app.inject({ method: "POST", url: "/api/sync", payload: { since: 0, changes }, headers: { cookie: `${COOKIE}=${cookie}` } });
+  const review = (id: string, at: number, grade: number) => ({
+    kind: "review", id, data: { id, cardId: "c1", deckId: "d1", grade, at, interval: 1, ease: 2.5, state: "new", updatedAt: at },
+  });
+
+  it("sends a request by login, accepts it and shows each other in the rating", async () => {
+    const { a, b } = await friendPair();
+    expect((await post("/api/friends/request", { login: "nobody" }, a)).statusCode).toBe(404);
+    expect((await post("/api/friends/request", { login: "aigerim" }, a)).statusCode).toBe(400);
+    expect((await post("/api/friends/request", { login: "dana" }, a)).json().result).toBe("sent");
+    const bList = (await get("/api/friends", b)).json();
+    expect(bList.incoming.map((p: { login: string }) => p.login)).toEqual(["aigerim"]);
+    // stats are private until the request is accepted
+    const aId = bList.incoming[0].id;
+    expect((await get(`/api/friends/${aId}/stats`, b)).statusCode).toBe(403);
+    expect((await post("/api/friends/accept", { id: aId }, b)).statusCode).toBe(200);
+    expect((await get("/api/friends", a)).json().friends.map((p: { login: string }) => p.login)).toEqual(["dana"]);
+    // dana answers three cards today (two right) and one yesterday
+    await sync(b, [review("r1", clock - 3600_000, 2), review("r2", clock - 1800_000, 0), review("r3", clock - 600_000, 3), review("r4", clock - 86_400_000, 2)]);
+    const board = (await get("/api/friends/board", a)).json().rows;
+    expect(board.map((r: { login: string }) => r.login)).toEqual(["dana", "aigerim"]);
+    expect(board[0].stats).toMatchObject({ reviews7: 4, correct7: 3, points7: 7, streak: 2 });
+  });
+
+  it("adds through the personal link, hides progress and removes a friend", async () => {
+    const { a, b } = await friendPair();
+    const { code, url } = (await get("/api/friends", a)).json();
+    expect(url).toContain(`#friend=${code}`);
+    expect((await post("/api/friends/request", { code: "WRONGCODE" }, b)).statusCode).toBe(404);
+    expect((await post("/api/friends/request", { code }, b)).json().result).toBe("sent");
+    // the other side asking back makes them friends at once
+    expect((await post("/api/friends/request", { login: "dana" }, a)).json().result).toBe("friends");
+    expect((await post("/api/friends/profile", { hidden: true }, b)).json().hidden).toBe(true);
+    const board = (await get("/api/friends/board", a)).json().rows;
+    expect(board.find((r: { login: string }) => r.login === "dana")).toMatchObject({ hidden: true, stats: null });
+    const danaId = board.find((r: { login: string }) => r.login === "dana").id;
+    expect((await get(`/api/friends/${danaId}/stats`, a)).statusCode).toBe(403);
+    expect((await post("/api/friends/profile", { tz: "Mars/Olympus" }, a)).statusCode).toBe(400);
+    await post("/api/friends/remove", { id: danaId }, a);
+    expect((await get("/api/friends", b)).json().friends).toEqual([]);
+  });
+});
