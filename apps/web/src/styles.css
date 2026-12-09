@@ -289,6 +289,9 @@ details.more[open] summary::after { transform: rotate(45deg); }
 .grow input[type="range"] { flex: 1; min-width: 70px; accent-color: var(--ink); }
 .grow input[type="number"] { width: 56px; height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); font: 400 12.5px var(--f-body); padding: 0 6px; }
 .link-btn { min-height: 32px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--card); font: 500 12.5px var(--f-body); }
+.folder-btn { justify-self: center; display: inline-flex; align-items: center; cursor: pointer; margin-top: -4px; }
+.batch-item { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.batch-item .num { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
 .link-btn:disabled { opacity: .4; cursor: default; }
 .sv { position: relative; aspect-ratio: 1.6; border-radius: 6px; cursor: crosshair; touch-action: none; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), hsl(var(--h, 0) 100% 50%); }
 .thumb { position: absolute; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); transform: translate(-50%, -50%); pointer-events: none; }
