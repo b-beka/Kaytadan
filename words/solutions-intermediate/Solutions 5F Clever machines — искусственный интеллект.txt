@@ -1,0 +1,31 @@
+word	translation	example
+artificial intelligence	искусственный интеллект	Artificial intelligence can translate texts.
+chatbot	чат-бот	I asked the chatbot about the weather.
+intelligent	умный, разумный	Dolphins are very intelligent animals.
+measure	измерять	How can we measure intelligence?
+pass a test	пройти тест, сдать экзамен	No program has passed the test yet.
+break a code	взломать шифр	They worked for years to break the code.
+come up with	придумать	She came up with a great idea.
+have a conversation	вести разговор	We had a long conversation about music.
+exchange messages	обмениваться сообщениями	We exchanged messages all evening.
+enter a competition	участвовать в конкурсе	He entered a competition for young programmers.
+win a prize	выиграть приз	Our team won a prize at the olympiad.
+search a website	искать на сайте	Search the website for the answer.
+judge	судья, член жюри	The judges chose the best project.
+convince	убедить	She convinced me to join the club.
+fool	обмануть, одурачить	The program fooled some of the judges.
+trick	обмануть, провести	Don't let the email trick you.
+imitate	подражать, имитировать	Parrots can imitate human voices.
+critic	критик	Critics didn't like the film.
+criticism	критика	The test received a lot of criticism.
+argue	утверждать, доказывать	Some people argue that machines can't think.
+predict	предсказывать	Nobody can predict the future.
+fascinated by	очарованный, увлечённый	He was fascinated by robots as a child.
+annual	ежегодный	The annual competition takes place in May.
+achievement	достижение	Landing on the Moon was a great achievement.
+complex	сложный	The human brain is extremely complex.
+conscious	сознательный, обладающий сознанием	Can a robot ever be conscious?
+liar	лжец	Don't believe him — he's a liar.
+merely	просто, всего лишь	It was merely a joke.
+validity	обоснованность, достоверность	Scientists question the validity of the test.
+convincingly	убедительно	The chatbot answered convincingly.

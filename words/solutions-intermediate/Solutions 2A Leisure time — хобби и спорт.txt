@@ -1,0 +1,42 @@
+word	translation	example
+bake cakes	печь торты	My sister bakes cakes for every birthday.
+collect stamps	собирать марки	My grandfather collects stamps from all over the world.
+collectible figures	коллекционные фигурки	He has over a hundred collectible figures of superheroes.
+draw	рисовать (карандашом)	She draws portraits of her friends.
+hang out with friends	проводить время с друзьями	At the weekend I usually hang out with friends.
+make clothes	шить одежду	My aunt makes clothes for the whole family.
+read magazines	читать журналы	I read magazines about cars.
+text your friends	писать сообщения друзьям	Don't text your friends during the lesson.
+use social media	пользоваться соцсетями	Teenagers use social media every day.
+video blog	видеоблог	He started a video blog about cooking.
+watch videos online	смотреть видео в интернете	I watch videos online to learn guitar.
+ballet	балет	She has done ballet since she was five.
+ballroom dancing	бальные танцы	My parents go to ballroom dancing classes.
+basketball	баскетбол	We play basketball after school.
+BMXing	катание на BMX	BMXing can be dangerous without a helmet.
+board games	настольные игры	We play board games on winter evenings.
+bowling	боулинг	Let's go bowling on Saturday.
+bowling alley	дорожка / зал для боулинга	The new bowling alley opened last week.
+camping	поход с палатками	We go camping in the mountains every summer.
+cards	карты (игра)	My grandparents play cards every evening.
+chess	шахматы	How many pieces are there on a chess board?
+cycling	езда на велосипеде	Cycling to school is good exercise.
+drama	театральный кружок, драма	I do drama at school and I love acting.
+gymnastics	гимнастика	Gymnastics needs a lot of strength.
+horse riding	верховая езда	Horse riding is popular in Kazakhstan.
+ice hockey	хоккей	He plays ice hockey for the school team.
+ice skating	катание на коньках	We went ice skating at Medeu.
+martial arts	боевые искусства	Karate and judo are martial arts.
+play a musical instrument	играть на музыкальном инструменте	Can you play a musical instrument?
+photography	фотография (хобби)	She got into photography after buying a camera.
+rollerblading	катание на роликах	Rollerblading in the park is fun.
+running	бег	I go running every morning.
+skateboarding	катание на скейтборде	Skateboarding is now an Olympic sport.
+table tennis	настольный теннис	Let's play table tennis in the break.
+volleyball	волейбол	There are six players in a volleyball team.
+do weights	заниматься с отягощениями	He does weights at the gym three times a week.
+team sport	командный вид спорта	Football is the most popular team sport.
+string	струна	A violin has four strings.
+hardly ever	почти никогда	I hardly ever watch TV.
+unrealistic	нереалистичный	The ending of the film was unrealistic.
+unconvincing	неубедительный	His excuse was unconvincing.

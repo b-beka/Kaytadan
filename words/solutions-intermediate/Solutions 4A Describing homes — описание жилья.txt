@@ -1,0 +1,36 @@
+word	translation	example
+beautifully restored	красиво отреставрированный	They live in a beautifully restored old house.
+charming	очаровательный	It's a charming little cottage.
+contemporary	современный	The flat has a contemporary design.
+conveniently located	удобно расположенный	The hotel is conveniently located near the station.
+cosy	уютный	My room is small but cosy.
+cramped	тесный	Five people in one room — it's very cramped.
+dilapidated	ветхий, полуразрушенный	Nobody lives in that dilapidated building.
+impressive	впечатляющий	The view from the top floor is impressive.
+peaceful	тихий, спокойный	The village is very peaceful at night.
+lively area	оживлённый район	We live in a lively area with lots of cafés.
+popular area	популярный район	It's a popular area, so flats are expensive.
+remote	отдалённый	They built a house in a remote part of the mountains.
+spacious	просторный	The new kitchen is bright and spacious.
+substantial	большой, солидный	They bought a substantial house with five bedrooms.
+tiny	крошечный	My first flat was tiny.
+flat	квартира	We live in a flat on the ninth floor.
+detached house	отдельно стоящий дом	They have a detached house with a big garden.
+terraced house	дом в ряду (таунхаус)	Many British families live in terraced houses.
+cottage	коттедж, загородный домик	We rent a cottage by the lake every summer.
+villa	вилла	They stayed in a villa with a pool.
+mansion	особняк	The actor lives in a huge mansion.
+town centre	центр города	There are lots of shops in the town centre.
+on the outskirts	на окраине	Our house is on the outskirts of the city.
+in the suburbs	в пригороде	Many families move to the suburbs.
+drive	подъездная дорожка к дому	He parked the car on the drive.
+view	вид (из окна)	We have a great view of the mountains.
+in a poor state	в плохом состоянии	The roof was in a poor state.
+sliding doors	раздвижные двери	Glass sliding doors lead to the garden.
+insulate	утеплять	We need to insulate the roof before winter.
+waste energy	тратить энергию впустую	Turn off the lights — don't waste energy.
+afford	позволить себе (по деньгам)	We can't afford a bigger flat.
+earn	зарабатывать	She earns enough to rent a flat.
+rent	арендная плата; снимать	The rent includes all the bills.
+bills	счета (за коммунальные услуги)	Who pays the bills in your family?
+location	расположение	The flat is small, but the location is perfect.

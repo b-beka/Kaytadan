@@ -1,0 +1,44 @@
+word	translation	example
+do your homework	делать домашнее задание	I do my homework on my laptop.
+download music	скачивать музыку	Do you download music or listen online?
+follow people on Twitter	подписываться на людей в Twitter	I follow some scientists on Twitter.
+read / write a blog	читать / вести блог	She writes a blog about travelling.
+shop online	делать покупки в интернете	My mum shops online every week.
+use social networking sites	пользоваться соцсетями	Many students use social networking sites to chat.
+comment	комментировать	Lots of people commented on my photo.
+forward	переслать	Can you forward me that email?
+install	установить (программу)	Install the app before the lesson.
+log on	войти в систему	Log on with your school password.
+print	распечатать	I need to print my essay.
+program	программировать	He can program simple games in Python.
+rate	оценить, поставить оценку	Please rate our app in the store.
+search	искать	Search the website for the timetable.
+set up	создать, настроить	I set up a new email account.
+subscribe	подписаться	Subscribe to my YouTube channel!
+update	обновить	Update your profile with a new photo.
+upload	загрузить (в интернет)	I uploaded the video to YouTube.
+open / close a document	открыть / закрыть документ	Open the document and read the first page.
+save a file	сохранить файл	Don't forget to save the file.
+enter your password	ввести пароль	Enter your password to continue.
+scroll up / down	прокрутить вверх / вниз	Scroll down to see the comments.
+empty the recycle bin	очистить корзину	Empty the recycle bin to free up space.
+check / uncheck a box	поставить / снять галочку	Check the box to accept the rules.
+follow a link	перейти по ссылке	Follow the link in the message.
+copy and paste	скопировать и вставить	Copy and paste the text into a new file.
+create a folder	создать папку	Create a folder for your photos.
+click / double-click on	нажать / дважды нажать на	Double-click on the icon to open the program.
+click on	нажать на	Don't click on links in spam emails.
+delete	удалить	Delete the old messages.
+reset your password	сбросить пароль	If you forget it, you can reset your password.
+payment details	платёжные данные	Never share your payment details with strangers.
+add to the basket	добавить в корзину (в магазине)	Add the book to the basket and pay.
+discount code	промокод на скидку	Enter the discount code before you pay.
+Wi-Fi hotspot	точка доступа Wi-Fi	The café has a free Wi-Fi hotspot.
+profile	профиль	Change your profile picture.
+tech-savvy	разбирающийся в технике	My grandma is surprisingly tech-savvy.
+gadget	гаджет	He loves new gadgets.
+software	программное обеспечение	The school bought new software.
+e-reader	электронная книга (устройство)	I read on my e-reader on the bus.
+geek	знаток, фанат (техники)	He's a real computer geek.
+get left behind	отстать (от других)	Learn new skills so you don't get left behind.
+face-to-face	лично, лицом к лицу	I prefer to talk face-to-face.

@@ -1,0 +1,27 @@
+word	translation	example
+abseiling	спуск по верёвке со скалы	Abseiling down the cliff was scary but exciting.
+bodyboarding	бодибординг (катание на волнах лёжа)	Bodyboarding is easier than surfing.
+bungee jumping	банджи-джампинг	I'd never try bungee jumping — I'm afraid of heights.
+climbing	скалолазание	We go climbing at the indoor wall.
+hang-gliding	полёт на дельтаплане	Hang-gliding over the mountains must be amazing.
+hiking	пеший поход	Hiking in the mountains is my favourite activity.
+karting	картинг	Karting is popular for birthday parties.
+kayaking	каякинг, сплав на байдарке	We went kayaking on the river.
+mountain biking	горный велосипед	Mountain biking needs a good bike and strong legs.
+parkour	паркур	Parkour is running and jumping over obstacles in the city.
+snowboarding	сноубординг	I tried snowboarding at Shymbulak.
+surfing	сёрфинг	Surfing is impossible without big waves.
+adventure activity	приключенческий вид отдыха	Which adventure activity would you like to try?
+day out	поездка на день, выходной день вне дома	Let's plan a day out in the mountains.
+challenging	сложный, требующий усилий	Climbing is challenging but rewarding.
+dangerous	опасный	Riding a motorbike without a helmet is dangerous.
+I quite fancy …	я бы не против …	I quite fancy going kayaking.
+I'm quite keen on …	мне довольно нравится …	I'm quite keen on hiking.
+I like the idea of …	мне нравится идея …	I like the idea of a picnic.
+… is a better option than …	… — вариант лучше, чем …	Hiking is a better option than karting — it's free.
+I don't really fancy …	мне не очень хочется …	Sorry, but I don't really fancy surfing.
+The problem with … is that …	проблема с … в том, что …	The problem with karting is that it's expensive.
+I'd rather … than …	я бы лучше …, чем …	I'd rather go climbing than go bowling.
+make a decision	принять решение	We need to make a decision today.
+Can we agree on …?	Договоримся на …?	Can we agree on hiking, then?
+That's settled then.	Значит, решено.	OK, kayaking on Saturday. That's settled then.
