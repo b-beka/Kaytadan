@@ -9,6 +9,8 @@ import { plural, useUi } from "../lib/ui";
 import { Sheet } from "./Sheet";
 import { LANGS } from "./DeckSheet";
 import { Quiz } from "./Quiz";
+import { SaveTestForm } from "./TestImport";
+import type { SavedQuestion } from "../lib/tests";
 
 interface Props {
   open: boolean;
@@ -112,7 +114,8 @@ function DocForm({ decks, onClose, onDone, onLogin }: Omit<Props, "open">) {
 
   if (result?.kind === "cards")
     return <CardsResult cards={result.cards} focus={focus} fileName={fileName} decks={decks} onBack={() => setResult(null)} onSaved={(id, n) => { toast(`Добавлено ${n} ${plural(n, "карточка", "карточки", "карточек")}`); onDone(id); onClose(); }} />;
-  if (result?.kind === "quiz") return <Quiz questions={result.questions} onNew={() => setResult(null)} />;
+  if (result?.kind === "quiz")
+    return <QuizResult questions={result.questions} fileName={fileName} decks={decks} onNew={() => setResult(null)} onSaved={(id) => { onDone(id); onClose(); }} />;
 
   return (
     <>
@@ -173,6 +176,28 @@ function DocForm({ decks, onClose, onDone, onLogin }: Omit<Props, "open">) {
         </>
       )}
       {error && <p className="note" role="alert" style={{ color: "var(--again)" }}>{error}</p>}
+    </>
+  );
+}
+
+/** The AI's test: take it now, or keep it as a deck to take again and study. */
+function QuizResult({ questions, fileName, decks, onNew, onSaved }: { questions: GenQuestion[]; fileName: string; decks: Deck[]; onNew: () => void; onSaved: (deckId: string) => void }) {
+  const [saving, setSaving] = useState(false);
+  const items: SavedQuestion[] = questions.map((q) => ({
+    q: q.q,
+    a: q.options[q.answer],
+    wrong: q.options.filter((_, i) => i !== q.answer),
+    ...(q.explain ? { explain: q.explain } : {}),
+  }));
+  if (saving)
+    return <SaveTestForm items={items} decks={decks} defaultName={fileName.replace(/\.[^.]+$/, "") || "Тест из документа"} onSaved={onSaved} onBack={() => setSaving(false)} />;
+  return (
+    <>
+      <button className="btn save-test" onClick={() => setSaving(true)}>
+        Сохранить тест как колоду
+        <small>чтобы пройти его ещё раз, учить или поделиться в комнате</small>
+      </button>
+      <Quiz questions={questions} onNew={onNew} />
     </>
   );
 }

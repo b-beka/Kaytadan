@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildable, learnAnswer, pairRounds, requeue, scramble, trueFalseRound, type LearnCard, type PracticeItem } from "./practice.ts";
+import { buildable, learnAnswer, optionsFor, pairRounds, requeue, scramble, trueFalseRound, type LearnCard, type PracticeItem } from "./practice.ts";
 
 const seq = (...xs: number[]) => {
   let i = 0;
@@ -60,5 +60,18 @@ describe("practice modes", () => {
     expect(r).toEqual({ queue: [], done: true });
     r = learnAnswer([{ item: items[0], step: "type" }, { item: items[1], step: "choice" }], false);
     expect(r.queue.map((c) => `${c.item.q}:${c.step}`)).toEqual(["w1:choice", "w0:choice"]);
+  });
+});
+
+describe("own wrong options", () => {
+  it("are used when a card has them", () => {
+    const it0 = { id: "t", q: "Символ золота", a: "Au", wrong: ["Ag", "Cu", "Fe", "Pb"] };
+    const opts = optionsFor(it0, ["яблоко", "груша"], 3);
+    expect(opts).toHaveLength(3);
+    expect(opts.every((o) => it0.wrong.includes(o))).toBe(true);
+    // a lone card with its own options can still be shown with a false pairing
+    const r = trueFalseRound([it0], 1, () => 0.1);
+    expect(r[0].correct).toBe(false);
+    expect(it0.wrong).toContain(r[0].shown);
   });
 });

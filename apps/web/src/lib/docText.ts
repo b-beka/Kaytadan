@@ -2,7 +2,8 @@
 
 export const DOC_ACCEPT = ".pdf,.docx,.txt,.md,application/pdf,text/plain";
 
-export async function readDocText(file: File): Promise<string> {
+/** `lines`: keep line breaks (a ready-made test needs them to tell questions from options). */
+export async function readDocText(file: File, opts: { lines?: boolean } = {}): Promise<string> {
   const name = file.name.toLowerCase();
   let text: string;
   if (name.endsWith(".pdf")) {
@@ -12,7 +13,7 @@ export async function readDocText(file: File): Promise<string> {
     const pages: string[] = [];
     for (let i = 1; i <= pdf.numPages; i++) {
       const content = await (await pdf.getPage(i)).getTextContent();
-      pages.push(content.items.map((it) => ("str" in it ? it.str : "")).join(" "));
+      pages.push(content.items.map((it) => ("str" in it ? it.str + (opts.lines && it.hasEOL ? "\n" : "") : "")).join(opts.lines ? "" : " "));
     }
     text = pages.join("\n");
   } else if (name.endsWith(".docx")) {
@@ -28,7 +29,9 @@ export async function readDocText(file: File): Promise<string> {
   } else {
     throw new Error("Нужен файл PDF, DOCX или TXT");
   }
-  text = text.replace(/\s+/g, " ").trim();
+  text = opts.lines
+    ? text.split(/\r?\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n")
+    : text.replace(/\s+/g, " ").trim();
   if (text.length < 50) throw new Error("В файле почти нет текста. Если это скан, текст из картинок не читается");
   return text;
 }

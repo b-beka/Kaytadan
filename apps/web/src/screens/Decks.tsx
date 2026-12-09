@@ -69,7 +69,7 @@ export function Decks({ onOpen, onNewDeck, onEditDeck, onImport, onFromDoc, onTe
           <button className="icon-btn" onClick={onFromDoc} aria-label="Карточки и тест из документа" title="Из документа">
             <IconDoc />
           </button>
-          <button className="icon-btn" onClick={onImport} aria-label="Импорт слов">
+          <button className="icon-btn" onClick={onImport} aria-label="Импорт слов и тестов" title="Импорт слов и тестов">
             <IconDownload />
           </button>
           <button className="icon-btn" onClick={onNewDeck} aria-label="Новая колода">
@@ -96,7 +96,7 @@ export function Decks({ onOpen, onNewDeck, onEditDeck, onImport, onFromDoc, onTe
           <h3>Колод пока нет</h3>
           <p>Создайте колоду или импортируйте слова из Excel, CSV или простого текста.</p>
           <button className="btn primary" style={{ minWidth: 220 }} onClick={onNewDeck}>Новая колода</button>
-          <button className="btn" style={{ minWidth: 220 }} onClick={onImport}>Импорт слов</button>
+          <button className="btn" style={{ minWidth: 220 }} onClick={onImport}>Импорт слов или теста</button>
         </div>
       ) : (
         <>

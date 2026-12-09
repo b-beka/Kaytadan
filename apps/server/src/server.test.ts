@@ -7,7 +7,7 @@ import { buildApp, COOKIE } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { openDb, type DB } from "./db.ts";
 import { backupNow } from "./backup.ts";
-import { decide } from "./shared.ts";
+import { cleanCard, decide } from "./shared.ts";
 import { makeCard, schedule, touchCard } from "@kaytadan/core";
 
 type App = Awaited<ReturnType<typeof buildApp>>;
@@ -855,5 +855,11 @@ describe("meaning check of typed answers", () => {
     const me = await admin();
     const res = await post("/api/ai/check", { q: "huge", expected: "огромный", given: "большой" }, me);
     expect(res.statusCode).toBe(503);
+  });
+});
+
+describe("shared tests in rooms", () => {
+  it("a shared card keeps its own wrong options", () => {
+    expect(cleanCard({ word: " Символ золота ", translation: "Au", wrong: "Ag\nCu", image: "x" })).toEqual({ word: "Символ золота", translation: "Au", wrong: "Ag\nCu" });
   });
 });

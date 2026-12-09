@@ -24,7 +24,7 @@ export function WordSheet({ open, card, initialWord, decks, defaultDeckId, onClo
   );
 }
 
-const empty = (): WordInput => ({ word: "", translation: "", ipa: "", pos: "", example: "", note: "" });
+const empty = (): WordInput => ({ word: "", translation: "", ipa: "", pos: "", example: "", note: "", wrong: "" });
 
 function WordForm({ card, initialWord, decks, defaultDeckId, onClose }: Omit<Props, "open">) {
   const { toast, haptic, prefs } = useUi();
@@ -33,7 +33,7 @@ function WordForm({ card, initialWord, decks, defaultDeckId, onClose }: Omit<Pro
   const [deckId, setDeckId] = useState(card?.deckId ?? defaultDeckId ?? decks[0]?.id ?? "");
   const [f, setF] = useState<WordInput>(() =>
     card
-      ? { word: card.word, translation: card.translation ?? "", ipa: card.ipa ?? "", pos: card.pos ?? "", example: card.example ?? "", note: card.note ?? "" }
+      ? { word: card.word, translation: card.translation ?? "", ipa: card.ipa ?? "", pos: card.pos ?? "", example: card.example ?? "", note: card.note ?? "", wrong: card.wrong ?? "" }
       : { ...empty(), word: initialWord ?? "" },
   );
   const wordRef = useRef<HTMLInputElement>(null);
@@ -144,6 +144,12 @@ function WordForm({ card, initialWord, decks, defaultDeckId, onClose }: Omit<Pro
         <label htmlFor="w-ex">Пример</label>
         <input id="w-ex" value={f.example} onChange={set("example")} maxLength={LIMITS.text} autoComplete="off" placeholder={subject ? "пояснение или контекст" : "предложение со словом"} />
       </div>
+      {(subject || !!card?.wrong) && (
+        <div className="field">
+          <label htmlFor="w-wrong">Неверные варианты для теста</label>
+          <textarea className="plain" id="w-wrong" rows={3} value={f.wrong} onChange={(e) => setF((x) => ({ ...x, wrong: e.target.value }))} maxLength={LIMITS.text} placeholder="по одному в строке; если пусто — варианты возьмутся из других карточек" />
+        </div>
+      )}
       <div className="field">
         <label htmlFor="w-note">Заметка</label>
         <input id="w-note" value={f.note} onChange={set("note")} maxLength={LIMITS.text} autoComplete="off" placeholder="правило, ассоциация…" />

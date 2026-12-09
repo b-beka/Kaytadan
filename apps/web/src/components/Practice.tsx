@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
-  buildable, checkAnswer, learnAnswer, pairRounds, pickDistractors, requeue, scramble, shuffle, trueFalseRound,
+  buildable, checkAnswer, learnAnswer, optionsFor, pairRounds, requeue, scramble, shuffle, trueFalseRound, wrongList,
   type Deck, type LearnCard, type PracticeItem, type Verdict,
 } from "@kaytadan/core";
 import { db } from "../lib/db";
@@ -56,7 +56,7 @@ function Menu({ decks, defaultDeckId, startMode, onStart, onTest }: {
     [deckId],
   );
   const items: PracticeItem[] = useMemo(
-    () => (cards ?? []).map((c) => ({ id: c.id, q: c.word.trim(), a: c.translation!.trim(), example: c.example, audioUrl: c.audioUrl })),
+    () => (cards ?? []).map((c) => ({ id: c.id, q: c.word.trim(), a: c.translation!.trim(), example: c.example, audioUrl: c.audioUrl, wrong: wrongList(c.wrong) })),
     [cards],
   );
   const subject = deck?.kind === "subject";
@@ -250,7 +250,7 @@ function Learn({ items, onDone }: ModeProps) {
   const input = useRef<HTMLInputElement>(null);
   const cur = queue[0];
   const pool = useMemo(() => items.map((i) => i.a), [items]);
-  const options = useMemo(() => (cur ? shuffle([cur.item.a, ...pickDistractors(cur.item.a, pool, 3)]) : []), [cur, pool]);
+  const options = useMemo(() => (cur ? shuffle([cur.item.a, ...optionsFor(cur.item, pool, 3)]) : []), [cur, pool]);
   useEffect(() => {
     if (cur?.step === "type") input.current?.focus({ preventScroll: true });
   }, [cur]);

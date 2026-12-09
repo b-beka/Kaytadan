@@ -4,12 +4,12 @@ import { api } from "./api";
 import { db, editCard, makeCard, touchCard, uid, type WordInput } from "./db";
 import { stamp } from "./clock";
 
-export interface SharedCard { id: string; word: string; translation?: string; ipa?: string; pos?: string; example?: string; note?: string }
+export interface SharedCard { id: string; word: string; translation?: string; ipa?: string; pos?: string; example?: string; note?: string; wrong?: string }
 interface Changes { id: string; name: string; lang: string | null; kind: string | null; rev: number; cards: (SharedCard & { rev: number; deleted: boolean })[] }
 
-const FIELDS = ["word", "translation", "ipa", "pos", "example", "note"] as const;
+const FIELDS = ["word", "translation", "ipa", "pos", "example", "note", "wrong"] as const;
 const originOf = (cardId: string) => `room:${cardId}`;
-const input = (c: SharedCard): WordInput => ({ word: c.word, translation: c.translation, ipa: c.ipa, pos: c.pos, example: c.example, note: c.note });
+const input = (c: SharedCard): WordInput => ({ word: c.word, translation: c.translation, ipa: c.ipa, pos: c.pos, example: c.example, note: c.note, wrong: c.wrong ?? "" });
 const same = (local: Card, c: SharedCard) => FIELDS.every((f) => (local[f] ?? "") === (c[f] ?? ""));
 
 /** The card text a person can share: words and notes, no pictures or recordings. */

@@ -59,6 +59,8 @@ export interface Card extends SrsFields {
   audioUrl?: string;
   /** picture, "media:<sha256>" (e.g. from an Anki deck) */
   image?: string;
+  /** wrong answers for a multiple-choice test, one per line (e.g. from an imported test) */
+  wrong?: string;
   /** where the card came from, e.g. "anki:<note guid>" — used to skip duplicates on a repeated import */
   origin?: string;
   /** when the card was last looked up in dictionaries (even if nothing was found) */
@@ -76,7 +78,7 @@ export interface Card extends SrsFields {
 }
 
 /** Text fields of a card; each one keeps its own change time, so edits from different devices combine. */
-export const CONTENT_FIELDS = ["word", "translation", "ipa", "pos", "example", "note", "falseFriend", "level", "audioUrl", "image", "enrichedAt"] as const;
+export const CONTENT_FIELDS = ["word", "translation", "ipa", "pos", "example", "note", "falseFriend", "level", "audioUrl", "image", "enrichedAt", "wrong"] as const;
 export type ContentField = (typeof CONTENT_FIELDS)[number];
 /** Change-time keys: each content field, srs = learning progress, deck, del = deleted flag; "content" is the pre-per-field fallback */
 export type CardGroup = ContentField | "content" | "srs" | "deck" | "del";

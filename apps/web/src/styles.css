@@ -545,3 +545,9 @@ tr:last-child td { border-bottom: 0; }
   font: 600 19px var(--f-body); padding: 0;
 }
 .letter:disabled { opacity: .25; }
+
+/* ===== Ready-made tests ===== */
+.formats { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.formats code { font: 500 12.5px var(--f-mono, ui-monospace, monospace); background: var(--surface); padding: 0 4px; border-radius: 4px; }
+.doc-cards .item small.t-right { color: var(--good); }
+.btn.save-test { min-height: 56px; margin-bottom: 4px; }

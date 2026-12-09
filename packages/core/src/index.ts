@@ -10,3 +10,4 @@ export * from "./enrich.ts";
 export * from "./anki.ts";
 export * from "./answer.ts";
 export * from "./practice.ts";
+export * from "./testimport.ts";

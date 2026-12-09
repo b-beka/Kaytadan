@@ -4,7 +4,16 @@
  */
 import { normalizeAnswer, pickDistractors, shuffle } from "./answer.ts";
 
-export interface PracticeItem { id: string; q: string; a: string; example?: string; audioUrl?: string }
+export interface PracticeItem {
+  id: string; q: string; a: string; example?: string; audioUrl?: string;
+  /** the card's own wrong options (from an imported test) */
+  wrong?: string[];
+}
+
+/** Wrong options for a card: its own when it has them, otherwise other cards' answers. */
+export function optionsFor(it: PracticeItem, pool: readonly string[], n = 3, rnd: () => number = Math.random): string[] {
+  return it.wrong?.length ? shuffle(it.wrong, rnd).slice(0, n) : pickDistractors(it.a, pool, n, rnd);
+}
 
 /** Put an item back a few places later (not at the very end), so a missed card comes up again soon. */
 export function requeue<T>(queue: readonly T[], item: T, gap = 3): T[] {
@@ -37,7 +46,7 @@ export function trueFalseRound(items: readonly PracticeItem[], n: number, rnd: (
   const pool = items.map((i) => i.a);
   const answers = new Set(pool.map(normalizeAnswer)).size;
   return shuffle(items, rnd).slice(0, n).map((it) => {
-    const fake = answers > 1 && rnd() < 0.5 ? pickDistractors(it.a, pool, 1, rnd)[0] : undefined;
+    const fake = (answers > 1 || it.wrong?.length) && rnd() < 0.5 ? optionsFor(it, pool, 1, rnd)[0] : undefined;
     return { id: it.id, q: it.q, shown: fake ?? it.a, right: it.a, correct: !fake };
   });
 }

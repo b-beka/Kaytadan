@@ -1,10 +1,13 @@
 import { newSrs } from "./srs.ts";
 import { OPTIONAL_FIELDS, SOURCED_FIELDS, type Card, type CardGroup, type FieldSource, type OptionalField } from "./types.ts";
 
-export type WordInput = { word: string } & Partial<Record<OptionalField | "note" | "falseFriend", string>>;
+export type WordInput = { word: string } & Partial<Record<OptionalField | "note" | "falseFriend" | "wrong", string>>;
 
 export const uid = () => crypto.randomUUID();
 const clean = (v: string | undefined) => v?.trim() || undefined;
+/** wrong test answers: one per line, no blanks or repeats */
+export const cleanWrong = (v: string | undefined) =>
+  [...new Set((v ?? "").split("\n").map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean))].join("\n") || undefined;
 
 export function makeCard(deckId: string, w: WordInput, now: number, source: FieldSource = "user"): Card {
   const fieldSource: Card["fieldSource"] = {};
@@ -28,6 +31,7 @@ export function makeCard(deckId: string, w: WordInput, now: number, source: Fiel
     example: clean(w.example),
     note: clean(w.note),
     falseFriend: clean(w.falseFriend),
+    ...(cleanWrong(w.wrong) ? { wrong: cleanWrong(w.wrong) } : {}),
     ...newSrs(now),
     fieldSource,
     locked,
@@ -79,6 +83,14 @@ export function editCard(card: Card, w: WordInput, now: number): Card {
     if (note) fieldSource.note = "user";
     else delete fieldSource.note;
     changed.push("note");
+  }
+  // only forms that show the wrong answers send them; others leave them as they are
+  if (w.wrong !== undefined) {
+    const wrong = cleanWrong(w.wrong);
+    if (wrong !== next.wrong) {
+      next.wrong = wrong;
+      changed.push("wrong");
+    }
   }
   const locked = new Set(card.locked);
   for (const f of OPTIONAL_FIELDS) {

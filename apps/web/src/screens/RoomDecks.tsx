@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { api, ApiError } from "../lib/api";
+import { cleanWrong } from "@kaytadan/core";
 import { db } from "../lib/db";
 import { stamp } from "../lib/clock";
 import { useAccount } from "../lib/account";
@@ -307,11 +308,11 @@ function actionText(p: Proposal) {
   const changes: string[] = [];
   const before = p.current ?? { word: "" };
   const after = p.card ?? { word: "" };
-  const names: Record<string, string> = { word: "слово", translation: "перевод", example: "пример", note: "заметка", ipa: "транскрипция", pos: "часть речи" };
+  const names: Record<string, string> = { word: "слово", translation: "перевод", example: "пример", note: "заметка", ipa: "транскрипция", pos: "часть речи", wrong: "неверные варианты" };
   for (const f of Object.keys(names) as (keyof typeof names)[]) {
     const a = (before as Record<string, string | undefined>)[f] ?? "";
     const b = (after as Record<string, string | undefined>)[f] ?? "";
-    if (a !== b) changes.push(`${names[f]}: «${a || "—"}» → «${b || "—"}»`);
+    if (a !== b) changes.push(`${names[f]}: «${a.replace(/\n/g, ", ") || "—"}» → «${b.replace(/\n/g, ", ") || "—"}»`);
   }
   return <>Изменить <b>{after.word}</b>{changes.length ? <span className="p-diff">{changes.join("; ")}</span> : null}</>;
 }
@@ -337,7 +338,7 @@ function ProposalRow({ p, mine, canVote, busy, onVote, onWithdraw }: {
   );
 }
 
-const EMPTY = { word: "", translation: "", example: "", note: "" };
+const EMPTY = { word: "", translation: "", example: "", note: "", wrong: "" };
 
 function CardSheet({ card, onClose, onPropose, busy }: {
   card: SharedCard | "new" | null; onClose: () => void; busy: boolean;
@@ -345,7 +346,7 @@ function CardSheet({ card, onClose, onPropose, busy }: {
 }) {
   const [f, setF] = useState(EMPTY);
   useEffect(() => {
-    if (card && card !== "new") setF({ word: card.word, translation: card.translation ?? "", example: card.example ?? "", note: card.note ?? "" });
+    if (card && card !== "new") setF({ word: card.word, translation: card.translation ?? "", example: card.example ?? "", note: card.note ?? "", wrong: card.wrong ?? "" });
     else setF(EMPTY);
   }, [card]);
   const isNew = card === "new";
@@ -356,9 +357,11 @@ function CardSheet({ card, onClose, onPropose, busy }: {
     if (orig?.ipa) out.ipa = orig.ipa;
     if (orig?.pos) out.pos = orig.pos;
     for (const k of ["translation", "example", "note"] as const) if (f[k].trim()) out[k] = f[k].trim();
+    const wrong = cleanWrong(f.wrong);
+    if (wrong) out.wrong = wrong;
     return out;
   };
-  const changed = orig ? (["word", "translation", "example", "note"] as const).some((k) => f[k].trim() !== (orig[k] ?? "")) : !!f.word.trim();
+  const changed = orig ? ((["word", "translation", "example", "note"] as const).some((k) => f[k].trim() !== (orig[k] ?? "")) || (cleanWrong(f.wrong) ?? "") !== (orig.wrong ?? "")) : !!f.word.trim();
   const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
 
   return (
@@ -374,6 +377,10 @@ function CardSheet({ card, onClose, onPropose, busy }: {
         <div className="field"><label htmlFor="sc-word">Слово или вопрос</label><input id="sc-word" value={f.word} maxLength={500} onChange={set("word")} /></div>
         <div className="field"><label htmlFor="sc-tr">Перевод или ответ</label><input id="sc-tr" value={f.translation} maxLength={2000} onChange={set("translation")} /></div>
         <div className="field"><label htmlFor="sc-ex">Пример</label><textarea className="plain" id="sc-ex" value={f.example} maxLength={2000} rows={2} onChange={set("example")} /></div>
+        <div className="field">
+          <label htmlFor="sc-wrong">Неверные варианты для теста</label>
+          <textarea className="plain" id="sc-wrong" value={f.wrong} maxLength={2000} rows={2} onChange={set("wrong")} placeholder="по одному в строке" />
+        </div>
         <div className="field"><label htmlFor="sc-note">Заметка</label><textarea className="plain" id="sc-note" value={f.note} maxLength={2000} rows={2} onChange={set("note")} /></div>
         <button className="btn primary" disabled={busy || !f.word.trim() || !changed}>{isNew ? "Предложить добавить" : "Предложить правку"}</button>
         {orig && (

@@ -11,7 +11,7 @@ export const MAX_CARDS = 5000;
 export const MAX_DECKS = 100;
 const MAX_OPEN = 200;
 /** Fields that travel with a shared card (no pictures or recordings: those are stored per user). */
-export const SHARED_FIELDS = ["word", "translation", "ipa", "pos", "example", "note"] as const;
+export const SHARED_FIELDS = ["word", "translation", "ipa", "pos", "example", "note", "wrong"] as const;
 export type SharedCard = { word: string } & Partial<Record<(typeof SHARED_FIELDS)[number], string>>;
 type Action = "add" | "edit" | "delete";
 type Status = "open" | "accepted" | "rejected" | "withdrawn";

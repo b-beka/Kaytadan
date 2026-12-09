@@ -6,6 +6,8 @@ import { clip, LIMITS, stamp } from "../lib/clock";
 import { Sheet } from "./Sheet";
 import { LANGS } from "./DeckSheet";
 import { AnkiImport } from "./AnkiImport";
+import { TestImport } from "./TestImport";
+import { readRows } from "../lib/tableRows";
 
 interface Props {
   open: boolean;
@@ -16,7 +18,7 @@ interface Props {
 
 export function ImportSheet({ open, decks, onClose, onDone }: Props) {
   return (
-    <Sheet open={open} title="Импорт слов" onClose={onClose}>
+    <Sheet open={open} title="Импорт" onClose={onClose}>
       <ImportForm decks={decks} onClose={onClose} onDone={onDone} />
     </Sheet>
   );
@@ -24,18 +26,6 @@ export function ImportSheet({ open, decks, onClose, onDone }: Props) {
 
 const TABLE_FILE = /\.(xlsx|xls|ods|csv|tsv|txt)$/i;
 const ACCEPT = ".xlsx,.xls,.ods,.csv,.tsv,.txt,text/plain,text/csv";
-
-/** Rows of a word table: Excel through the xlsx reader, everything else as text. */
-async function readRows(f: File): Promise<string[][]> {
-  if (/\.(xlsx|xls|ods)$/i.test(f.name)) {
-    const XLSX = await import("xlsx");
-    const wb = XLSX.read(await f.arrayBuffer());
-    const ws = wb.Sheets[wb.SheetNames[0]];
-    const data = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: false, blankrows: false });
-    return data.map((r) => r.map((v) => String(v ?? "").trim())).filter((r) => r[0]);
-  }
-  return parseLines(await f.text());
-}
 
 /** Files dropped onto the page, including everything inside dropped folders. */
 async function droppedFiles(dt: DataTransfer): Promise<File[]> {
@@ -67,7 +57,7 @@ const ROLE_NAMES: [ColumnRole, string][] = [["word", "Слово"], ["translatio
 
 function ImportForm({ decks, onClose, onDone }: Omit<Props, "open">) {
   const { toast } = useUi();
-  const [mode, setMode] = useState<"paste" | "file" | "anki">("paste");
+  const [mode, setMode] = useState<"paste" | "file" | "anki" | "test">("paste");
   const [text, setText] = useState("");
   const [fileRows, setFileRows] = useState<string[][] | null>(null);
   const [fileName, setFileName] = useState("");
@@ -181,8 +171,8 @@ function ImportForm({ decks, onClose, onDone }: Omit<Props, "open">) {
 
   return (
     <>
-      <div className="seg" role="group" aria-label="Источник">
-        {([["paste", "Вставить"], ["file", "Файл"], ["anki", "Anki"]] as const).map(([m, n]) => (
+      <div className="seg" role="group" aria-label="Источник" style={{ ["--n" as string]: 4 }}>
+        {([["paste", "Вставить"], ["file", "Файл"], ["anki", "Anki"], ["test", "Тест"]] as const).map(([m, n]) => (
           <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>{n}</button>
         ))}
       </div>
@@ -282,7 +272,17 @@ function ImportForm({ decks, onClose, onDone }: Omit<Props, "open">) {
         />
       )}
 
-      {mode !== "anki" && !(mode === "file" && batch) && rows.length > 0 && (
+      {mode === "test" && (
+        <TestImport
+          decks={decks}
+          onDone={(deckId) => {
+            onDone(deckId);
+            onClose();
+          }}
+        />
+      )}
+
+      {(mode === "paste" || mode === "file") && !(mode === "file" && batch) && rows.length > 0 && (
         <>
           <div>
             <div className="label" style={{ marginBottom: 6 }}>Предпросмотр · {rows.length} {plural(rows.length, "строка", "строки", "строк")}</div>

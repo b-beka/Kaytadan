@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { normalizeAnswer, pickDistractors, shuffle, type Deck } from "@kaytadan/core";
+import { normalizeAnswer, pickDistractors, shuffle, wrongList, type Deck } from "@kaytadan/core";
 import { api, ApiError } from "../lib/api";
 import { useAccount } from "../lib/account";
 import { langCode } from "../lib/enrich";
@@ -44,13 +44,15 @@ function TestForm({ decks, defaultDeckId, onLogin }: Omit<Props, "open" | "onClo
     [deckId],
   ) ?? [];
   const answers = new Set(cards.map((c) => normalizeAnswer(c.translation!))).size;
+  // cards from an imported test bring their own wrong options
+  const own = cards.filter((c) => wrongList(c.wrong).length > 0).length;
   const aiReady = server === "online" && !!user;
 
   if (run?.kind === "choice") return <Quiz questions={run.questions} onNew={() => setRun(null)} newLabel="Настроить тест" />;
   if (run?.kind === "type") return <TypedQuiz items={run.items} onNew={() => setRun(null)} newLabel="Настроить тест" />;
 
   const tooFew = cards.length < 2;
-  const deckOptionsLow = format === "choice" && source === "deck" && answers < 4;
+  const deckOptionsLow = format === "choice" && source === "deck" && answers < 4 && own < cards.length;
 
   const start = async () => {
     setError("");
@@ -60,11 +62,14 @@ function TestForm({ decks, defaultDeckId, onLogin }: Omit<Props, "open" | "onClo
       return;
     }
     let ai: string[][] = [];
-    if (source === "ai") {
+    // only cards without their own options need the AI
+    const needAi = picked.filter((c) => !wrongList(c.wrong).length);
+    if (source === "ai" && needAi.length) {
       setBusy(true);
       try {
-        const items = picked.map((c) => ({ q: c.word.slice(0, 500), a: c.translation!.slice(0, 500) }));
-        ai = (await api<{ options: string[][] }>("/api/ai/options", { body: { items, lang: langCode(prefs.nativeLang) } })).options;
+        const items = needAi.map((c) => ({ q: c.word.slice(0, 500), a: c.translation!.slice(0, 500) }));
+        const got = (await api<{ options: string[][] }>("/api/ai/options", { body: { items, lang: langCode(prefs.nativeLang) } })).options;
+        ai = picked.map((c) => { const k = needAi.indexOf(c); return k >= 0 ? got[k] ?? [] : []; });
       } catch (e) {
         setError(e instanceof ApiError ? e.message : "Не получилось, попробуйте ещё раз");
         return;
@@ -76,7 +81,8 @@ function TestForm({ decks, defaultDeckId, onLogin }: Omit<Props, "open" | "onClo
     const questions = picked.map((c, i) => {
       const right = c.translation!;
       // where the AI failed for a question, its options come from the deck
-      const wrong = ai[i]?.length ? ai[i] : pickDistractors(right, pool);
+      const mine = wrongList(c.wrong);
+      const wrong = mine.length ? mine : ai[i]?.length ? ai[i] : pickDistractors(right, pool);
       const options = shuffle([right, ...wrong]);
       return { q: c.word, options, answer: options.indexOf(right), explain: c.example };
     });
@@ -100,9 +106,12 @@ function TestForm({ decks, defaultDeckId, onLogin }: Omit<Props, "open" | "onClo
           <button aria-pressed={format === "type"} onClick={() => setFormat("type")}>Написать</button>
         </div>
       </div>
-      {format === "choice" && (
+      {format === "choice" && own > 0 && own === cards.length && (
+        <p className="note" style={{ margin: 0 }}>У вопросов этой колоды свои варианты ответа — они и будут в тесте.</p>
+      )}
+      {format === "choice" && own < cards.length && (
         <div className="field">
-          <span className="label">Неверные варианты</span>
+          <span className="label">Неверные варианты{own > 0 ? " (для вопросов без своих)" : ""}</span>
           <div className="seg" role="group" aria-label="Неверные варианты" style={{ ["--n" as string]: 2 }}>
             <button aria-pressed={source === "deck"} onClick={() => setSource("deck")}>Из других ответов</button>
             <button aria-pressed={source === "ai"} onClick={() => setSource("ai")}>Придумает ИИ</button>
