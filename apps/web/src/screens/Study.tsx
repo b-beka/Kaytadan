@@ -3,7 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { buildQueue, formatInterval, preview, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
 import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
 import { playWord, plural, useUi } from "../lib/ui";
-import { IconEdit, IconHelp, IconSpeak, IconUndo } from "../components/Icons";
+import { IconChevronDown, IconEdit, IconHelp, IconSpeak, IconUndo } from "../components/Icons";
 import { Sheet } from "../components/Sheet";
 import { TypeCard, typePair } from "./TypeCard";
 import { mediaUrl } from "../lib/media";
@@ -137,11 +137,16 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }
           <IconUndo />
         </button>
         <div className="t">
+          {/* the visible name is cut with "…" when long; the invisible list on top of it lets you pick another deck */}
+          <label className="deck-pick">
+            <span className="name">{deck.name}</span>
+            <IconChevronDown />
           <select value={deck.id} onChange={(e) => onPickDeck(e.target.value)} aria-label="Колода">
             {decks.map((d) => (
               <option key={d.id} value={d.id}>{d.name}</option>
             ))}
           </select>
+          </label>
           <span className="num">{current ? `Осталось ${queue.length} · сделано ${doneToday}` : "На сегодня всё"}</span>
         </div>
         <button className="icon-btn" onClick={() => setHint(true)} aria-label="Как учиться" title="Как учиться">

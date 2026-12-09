@@ -67,3 +67,6 @@ export const IconBack = (p: SVGProps<SVGSVGElement>) => (
 export const IconSend = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base({ width: 20, height: 20, strokeWidth: 2, ...p })}><path d="M5 12h13M12 5l7 7-7 7" /></svg>
 );
+export const IconChevronDown = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base({ width: 14, height: 14, strokeWidth: 2.2, ...p })}><path d="M6 9l6 6 6-6" /></svg>
+);

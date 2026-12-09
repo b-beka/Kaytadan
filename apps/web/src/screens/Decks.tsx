@@ -173,7 +173,9 @@ function DeckRow({ deck, stats, onOpen, onEdit }: {
     if (!s.active) return;
     s.active = false;
     e.currentTarget.classList.remove("dragging");
-    if (!s.horiz) {
+    // the finger moved up or down: that was scrolling the list, not a tap
+    if (s.horiz === false) return;
+    if (s.horiz === null) {
       if (open) {
         setOpen(false);
         setX(0);
@@ -184,6 +186,15 @@ function DeckRow({ deck, stats, onOpen, onEdit }: {
     setOpen(nowOpen);
     setX(nowOpen ? OPEN_X : 0);
     if (nowOpen) haptic(8);
+  };
+
+  // the browser took the gesture over (the list started scrolling): put the row back, open nothing
+  const onCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = g.current;
+    if (!s.active) return;
+    s.active = false;
+    e.currentTarget.classList.remove("dragging");
+    setX(open ? OPEN_X : 0);
   };
 
   const close = () => {
@@ -220,7 +231,7 @@ function DeckRow({ deck, stats, onOpen, onEdit }: {
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
-        onPointerCancel={onUp}
+        onPointerCancel={onCancel}
         onKeyDown={(e) => (e.key === "Enter" ? onOpen() : e.key === "Delete" ? remove() : undefined)}
       >
         <Ring p={stats.progress} />
