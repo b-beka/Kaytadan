@@ -4,6 +4,7 @@ import { useAccount } from "../lib/account";
 import { plural, useUi } from "../lib/ui";
 import { Sheet } from "../components/Sheet";
 import { IconBack, IconSend } from "../components/Icons";
+import { RoomDecks } from "./RoomDecks";
 
 interface RoomItem { id: string; name: string; owner: string; ownerId: string; members: number; lastAt: number | null }
 interface Member { id: string; login: string; joinedAt: number; owner: boolean }
@@ -19,7 +20,7 @@ export const OPEN_ROOM_EVENT = "kaytadan:room";
 const failed = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
 /** Rooms: groups with an invite link, a chat and their own rating. */
-export function Rooms({ onLogin }: { onLogin: () => void }) {
+export function Rooms({ onLogin, onStudy }: { onLogin: () => void; onStudy: (deckId: string) => void }) {
   const { server, user } = useAccount();
   const [openId, setOpenId] = useState<string | null>(() => sessionStorage.getItem(OPEN_ROOM_KEY));
 
@@ -44,7 +45,7 @@ export function Rooms({ onLogin }: { onLogin: () => void }) {
         <button className="btn primary" onClick={onLogin}>Войти</button>
       </div>
     );
-  return openId ? <Room id={openId} onBack={() => open(null)} /> : <RoomList onOpen={open} />;
+  return openId ? <Room id={openId} onBack={() => open(null)} onStudy={onStudy} /> : <RoomList onOpen={open} />;
 }
 
 function RoomList({ onOpen }: { onOpen: (id: string) => void }) {
@@ -119,14 +120,18 @@ function RoomRows({ rooms, onOpen }: { rooms: RoomItem[]; onOpen: (id: string) =
   );
 }
 
-type Pane = "chat" | "board" | "people";
+type Pane = "chat" | "decks" | "board" | "people";
 
-function Room({ id, onBack }: { id: string; onBack: () => void }) {
+function Room({ id, onBack, onStudy }: { id: string; onBack: () => void; onStudy: (deckId: string) => void }) {
   const { user } = useAccount();
   const { toast } = useUi();
   const [room, setRoom] = useState<RoomView | null>(null);
   const [error, setError] = useState("");
-  const [pane, setPane] = useState<Pane>("chat");
+  const [pane, setPaneState] = useState<Pane>(() => (sessionStorage.getItem(`kaytadan-room-pane:${id}`) as Pane) || "chat");
+  const setPane = (p: Pane) => {
+    sessionStorage.setItem(`kaytadan-room-pane:${id}`, p);
+    setPaneState(p);
+  };
   const [settings, setSettings] = useState(false);
 
   const load = useCallback(async () => {
@@ -170,12 +175,14 @@ function Room({ id, onBack }: { id: string; onBack: () => void }) {
       {error && <p className="note" role="alert" style={{ color: "var(--again)" }}>{error}</p>}
       {room && (
         <>
-          <div className="seg" role="group" aria-label="Раздел комнаты" style={{ ["--n" as string]: 3 }}>
+          <div className="seg" role="group" aria-label="Раздел комнаты" style={{ ["--n" as string]: 4 }}>
             <button aria-pressed={pane === "chat"} onClick={() => setPane("chat")}>Чат</button>
+            <button aria-pressed={pane === "decks"} onClick={() => setPane("decks")}>Колоды</button>
             <button aria-pressed={pane === "board"} onClick={() => setPane("board")}>Рейтинг</button>
             <button aria-pressed={pane === "people"} onClick={() => setPane("people")}>Участники</button>
           </div>
           {pane === "chat" && <Chat room={room} />}
+          {pane === "decks" && <RoomDecks room={room} onStudy={onStudy} />}
           {pane === "board" && <Board roomId={room.id} />}
           {pane === "people" && <People room={room} onShare={share} onChange={load} />}
           <RoomSettings room={room} open={settings} onClose={() => setSettings(false)} onShare={share} onChange={load} onGone={onBack} />

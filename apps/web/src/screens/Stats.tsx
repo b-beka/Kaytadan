@@ -13,7 +13,7 @@ type View = "me" | "friends" | "rooms";
 const VIEWS: View[] = ["me", "friends", "rooms"];
 
 /** Progress tab: the user's own numbers, friends and the rating, or rooms. */
-export function Stats({ onLogin }: { onLogin: () => void }) {
+export function Stats({ onLogin, onStudy }: { onLogin: () => void; onStudy: (deckId: string) => void }) {
   const read = () => {
     const v = sessionStorage.getItem("kaytadan-stats") as View;
     return VIEWS.includes(v) ? v : "me";
@@ -37,7 +37,7 @@ export function Stats({ onLogin }: { onLogin: () => void }) {
         <button aria-pressed={view === "friends"} onClick={() => pick("friends")}>Друзья</button>
         <button aria-pressed={view === "rooms"} onClick={() => pick("rooms")}>Комнаты</button>
       </div>
-      {view === "me" ? <MyStats /> : view === "friends" ? <Friends onLogin={onLogin} /> : <Rooms onLogin={onLogin} />}
+      {view === "me" ? <MyStats /> : view === "friends" ? <Friends onLogin={onLogin} /> : <Rooms onLogin={onLogin} onStudy={onStudy} />}
     </>
   );
 }

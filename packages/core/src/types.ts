@@ -17,6 +17,8 @@ export interface Deck {
   lang?: string;
   /** "subject": history, biology… — cards are question/answer, no dictionary look-ups */
   kind?: "subject";
+  /** a copy of a room's shared deck: which one, and the revision it was last updated to */
+  source?: { room: string; deck: string; rev: number };
   createdAt: number;
   updatedAt: number;
   archived?: boolean;

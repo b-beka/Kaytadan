@@ -15,6 +15,7 @@ import { makeMedia, MEDIA_MAX_BYTES, MEDIA_TYPES, isHash } from "./media.ts";
 import { makePush, validTz, type PushSend, type PushSub } from "./push.ts";
 import { makeSocial, SocialError } from "./social.ts";
 import { makeRooms, MAX_MESSAGE, RoomError } from "./rooms.ts";
+import { makeShared, MAX_CARDS, SharedError } from "./shared.ts";
 import { isValidRecord, SYNC_KINDS, type SyncChange } from "@kaytadan/core";
 
 declare module "fastify" {
@@ -79,6 +80,7 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   const repo = makeRepo(db);
   const social = makeSocial(db);
   const rooms = makeRooms(db, { maxMembers: cfg.roomMaxMembers, perUser: cfg.roomsPerUser });
+  const shared = makeShared(db);
   const sync = makeSync(db);
   const dict = makeDict(db, { fetch: opts.fetch ?? fetch, ollamaUrl: cfg.ollamaUrl, ollamaModel: cfg.ollamaModel });
   const gen = makeGenerator({ fetch: opts.fetch ?? fetch, url: cfg.aiUrl, key: cfg.aiKey, model: cfg.aiModel, backupModel: cfg.aiBackupModel });
@@ -163,7 +165,7 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   });
 
   app.setErrorHandler((err, req, reply) => {
-    if (err instanceof HttpError || err instanceof GenError || err instanceof SocialError || err instanceof RoomError) return reply.code(err.status).send({ error: err.message });
+    if (err instanceof HttpError || err instanceof GenError || err instanceof SocialError || err instanceof RoomError || err instanceof SharedError) return reply.code(err.status).send({ error: err.message });
     if (err instanceof BusyError) return reply.code(503).send({ error: "Сервер занят, попробуйте через несколько секунд" });
     const e = err as { validation?: unknown; statusCode?: number; message?: string };
     if (e.validation) return reply.code(400).send({ error: "Проверьте введённые данные" });
@@ -611,6 +613,72 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   );
   app.post<{ Params: { id: string; mid: string } }>("/api/rooms/:id/messages/:mid/delete", async (req) => {
     rooms.deleteMessage(req.params.id, viewer(req), Number(req.params.mid));
+    return { ok: true };
+  });
+
+  /* ---------- Shared decks in rooms ---------- */
+  // members read, propose and vote; the server admin can look and remove a deck, but not vote
+  const inRoom = (req: FastifyRequest, roomId: string, needMember = false) => {
+    const v = viewer(req);
+    const a = rooms.access(roomId, v);
+    if (needMember && !a.member) throw new HttpError(403, "Это могут делать только участники комнаты");
+    return { v, ...a };
+  };
+  const cardSchema = {
+    type: "object", additionalProperties: false, required: ["word"],
+    properties: { word: str(1, 500), translation: str(0, 2000), ipa: str(0, 2000), pos: str(0, 2000), example: str(0, 2000), note: str(0, 2000) },
+  };
+  app.get<{ Params: { id: string } }>("/api/rooms/:id/decks", async (req) => {
+    inRoom(req, req.params.id);
+    return { decks: shared.list(req.params.id, now()) };
+  });
+  app.post<{ Params: { id: string }; Body: { name: string; lang?: string; kind?: string; cards: Record<string, unknown>[] } }>(
+    "/api/rooms/:id/decks",
+    {
+      bodyLimit: 8 * 1024 * 1024,
+      config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+      schema: body({ name: str(1, 200), lang: str(0, 20), kind: str(0, 20), cards: { type: "array", minItems: 1, maxItems: MAX_CARDS, items: cardSchema } }, ["name", "cards"]),
+    },
+    async (req) => {
+      const { v } = inRoom(req, req.params.id, true);
+      return shared.add(req.params.id, v.id, req.body, now());
+    },
+  );
+  app.get<{ Params: { id: string; deck: string } }>("/api/rooms/:id/decks/:deck", async (req) => {
+    const { v } = inRoom(req, req.params.id);
+    return shared.view(req.params.id, req.params.deck, v.id, now());
+  });
+  app.get<{ Params: { id: string; deck: string } }>("/api/rooms/:id/decks/:deck/changes", async (req) => {
+    inRoom(req, req.params.id);
+    return shared.changes(req.params.id, req.params.deck, now());
+  });
+  app.post<{ Params: { id: string; deck: string } }>("/api/rooms/:id/decks/:deck/delete", async (req) => {
+    const { v, manage } = inRoom(req, req.params.id);
+    shared.remove(req.params.id, req.params.deck, v.id, manage);
+    return { ok: true };
+  });
+  app.post<{ Params: { id: string; deck: string }; Body: { action: "add" | "edit" | "delete"; cardId?: string; card?: Record<string, unknown> } }>(
+    "/api/rooms/:id/decks/:deck/proposals",
+    {
+      config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+      schema: body({ action: { type: "string", enum: ["add", "edit", "delete"] }, cardId: str(1, 64), card: cardSchema }, ["action"]),
+    },
+    async (req) => {
+      const { v, room } = inRoom(req, req.params.id, true);
+      return shared.propose(req.params.id, req.params.deck, { id: v.id, isRoomAdmin: room.owner_id === v.id }, req.body, now());
+    },
+  );
+  app.post<{ Params: { id: string; pid: string }; Body: { yes: boolean } }>(
+    "/api/rooms/:id/proposals/:pid/vote",
+    { schema: body({ yes: { type: "boolean" } }, ["yes"]) },
+    async (req) => {
+      const { v } = inRoom(req, req.params.id, true);
+      return shared.vote(req.params.id, Number(req.params.pid), v.id, req.body.yes, now());
+    },
+  );
+  app.post<{ Params: { id: string; pid: string } }>("/api/rooms/:id/proposals/:pid/withdraw", async (req) => {
+    const { v } = inRoom(req, req.params.id, true);
+    shared.withdraw(req.params.id, Number(req.params.pid), v.id, now());
     return { ok: true };
   });
 

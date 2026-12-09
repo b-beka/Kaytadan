@@ -7,6 +7,7 @@ import { buildApp, COOKIE } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { openDb, type DB } from "./db.ts";
 import { backupNow } from "./backup.ts";
+import { decide } from "./shared.ts";
 import { makeCard, schedule, touchCard } from "@kaytadan/core";
 
 type App = Awaited<ReturnType<typeof buildApp>>;
@@ -739,5 +740,96 @@ describe("rooms", () => {
     // dana leaves as the only member: the room is gone
     await post(`/api/rooms/${room}/leave`, undefined, b);
     expect((await get(`/api/rooms/${room}`, a)).statusCode).toBe(404);
+  });
+});
+
+describe("shared decks and votes", () => {
+  const D = 86_400_000;
+  const base = { createdAt: 0, now: 1000 };
+  it("the voting rule", () => {
+    // a member's change in a room of 10: 6 of 10 for → passes at once (no one can turn it around)
+    expect(decide({ ...base, yes: 6, no: 0, members: 10, byAdmin: false })).toBe("accepted");
+    expect(decide({ ...base, yes: 5, no: 0, members: 10, byAdmin: false })).toBe("open");
+    // 5 against out of 10: even with all the rest for it cannot be more than half
+    expect(decide({ ...base, yes: 1, no: 5, members: 10, byAdmin: false })).toBe("rejected");
+    // after 3 days only those who voted count: 3 for, 2 against = 60%
+    expect(decide({ yes: 3, no: 2, members: 10, byAdmin: false, createdAt: 0, now: 3 * D })).toBe("accepted");
+    // at least 3 votes are needed
+    expect(decide({ yes: 2, no: 0, members: 10, byAdmin: false, createdAt: 0, now: 3 * D })).toBe("rejected");
+    // the room admin needs more than 30%: 4 of 10 already settles it
+    expect(decide({ ...base, yes: 4, no: 0, members: 10, byAdmin: true })).toBe("accepted");
+    expect(decide({ yes: 1, no: 2, members: 10, byAdmin: true, createdAt: 0, now: 3 * D })).toBe("accepted");
+    // more than half of the whole room is enough even without 3 votes; the admin alone is not
+    expect(decide({ ...base, yes: 2, no: 0, members: 3, byAdmin: false })).toBe("accepted");
+    expect(decide({ ...base, yes: 1, no: 0, members: 3, byAdmin: true })).toBe("open");
+    // small rooms: alone → own vote is enough; two people → both must vote
+    expect(decide({ ...base, yes: 1, no: 0, members: 1, byAdmin: false })).toBe("accepted");
+    expect(decide({ ...base, yes: 1, no: 0, members: 2, byAdmin: true })).toBe("open");
+    expect(decide({ ...base, yes: 2, no: 0, members: 2, byAdmin: false })).toBe("accepted");
+    expect(decide({ ...base, yes: 1, no: 1, members: 2, byAdmin: false })).toBe("rejected");
+    expect(decide({ ...base, yes: 1, no: 1, members: 2, byAdmin: true })).toBe("accepted");
+  });
+
+  it("share a deck, propose changes, vote, and pull them into a copy", async () => {
+    const a = await admin();
+    const room = (await post("/api/rooms", { name: "Group" }, a)).json().id as string;
+    const code = (await get(`/api/rooms/${room}`, a)).json().code as string;
+    const join = async (login: string) => sessionOf(await post("/api/auth/register", { login, password: "correct-horse", room: code }));
+    const b = await join("dana");
+    const c = await join("timur");
+
+    const deck = (await post(`/api/rooms/${room}/decks`, {
+      name: "Unit 1", lang: "en-US",
+      cards: [{ word: "apple", translation: "яблоко" }, { word: "pear", translation: "груша", junk: "x" }],
+    }, b));
+    expect(deck.statusCode).toBe(400); // unknown field
+    const id = (await post(`/api/rooms/${room}/decks`, { name: "Unit 1", lang: "en-US", cards: [{ word: "apple", translation: "яблоко" }, { word: "pear", translation: "груша" }] }, b)).json().id as string;
+    expect((await get(`/api/rooms/${room}/decks`, c)).json().decks[0]).toMatchObject({ name: "Unit 1", cards: 2, open: 0, addedBy: "dana" });
+    const view = (await get(`/api/rooms/${room}/decks/${id}`, c)).json();
+    const pear = view.cards.find((x: { word: string }) => x.word === "pear").id as string;
+
+    // timur (a member) proposes a fix: 1 of 3 so far → open
+    const p1 = (await post(`/api/rooms/${room}/decks/${id}/proposals`, { action: "edit", cardId: pear, card: { word: "pear", translation: "груша (фрукт)" } }, c)).json();
+    expect(p1.status).toBe("open");
+    // dana for → 2 of 3 is more than half whatever aigerim does
+    expect((await post(`/api/rooms/${room}/proposals/${p1.id}/vote`, { yes: true }, b)).json().status).toBe("accepted");
+    // the room admin adds a card: 1 of 3 (33%) is more than 30%, but 3 votes are needed → waits
+    const p2 = (await post(`/api/rooms/${room}/decks/${id}/proposals`, { action: "add", card: { word: "plum", translation: "слива" } }, a)).json();
+    expect(p2.status).toBe("open");
+    expect((await post(`/api/rooms/${room}/proposals/${p2.id}/vote`, { yes: false }, b)).json().status).toBe("open");
+    // a delete that nobody else supports: after 3 days with 1 vote it is rejected
+    const p3 = (await post(`/api/rooms/${room}/decks/${id}/proposals`, { action: "delete", cardId: pear }, c)).json();
+    expect((await post(`/api/rooms/${room}/proposals/${p3.id}/vote`, { yes: false }, b)).json().status).toBe("open");
+    expect((await post(`/api/rooms/${room}/proposals/${p3.id}/vote`, { yes: false }, a)).json().status).toBe("rejected");
+    // timur votes on the admin's card: 2 for, 1 against → passes
+    expect((await post(`/api/rooms/${room}/proposals/${p2.id}/vote`, { yes: true }, c)).json().status).toBe("accepted");
+
+    const after = (await get(`/api/rooms/${room}/decks/${id}/changes`, a)).json();
+    expect(after.rev).toBe(3);
+    expect(after.cards.map((x: { word: string; translation: string }) => `${x.word}=${x.translation}`)).toEqual(["apple=яблоко", "pear=груша (фрукт)", "plum=слива"]);
+    expect(after.cards.find((x: { word: string }) => x.word === "plum").rev).toBe(3);
+
+    // a vote that stays open is decided when its 3 days are over
+    const saved = clock;
+    try {
+      const p4 = (await post(`/api/rooms/${room}/decks/${id}/proposals`, { action: "edit", cardId: pear, card: { word: "pear", translation: "груша!" } }, c)).json();
+      await post(`/api/rooms/${room}/proposals/${p4.id}/vote`, { yes: true }, b);
+      expect((await get(`/api/rooms/${room}/decks/${id}`, a)).json().proposals.find((p: { id: number }) => p.id === p4.id).status).toBe("accepted");
+      const p5 = (await post(`/api/rooms/${room}/decks/${id}/proposals`, { action: "delete", cardId: pear }, b)).json();
+      clock += 3 * D + 1;
+      expect((await get(`/api/rooms/${room}/decks/${id}`, a)).json().proposals.find((p: { id: number }) => p.id === p5.id).status).toBe("rejected");
+    } finally {
+      clock = saved;
+    }
+
+    // only members vote; only the author withdraws; dana (who added it) can remove the deck
+    const outsiderRoom = (await post(`/api/rooms/${room}/proposals/${p1.id}/vote`, { yes: true }, a)).statusCode;
+    expect(outsiderRoom).toBe(409); // already decided
+    const p6 = (await post(`/api/rooms/${room}/decks/${id}/proposals`, { action: "add", card: { word: "kiwi" } }, c)).json();
+    expect((await post(`/api/rooms/${room}/proposals/${p6.id}/withdraw`, undefined, b)).statusCode).toBe(403);
+    expect((await post(`/api/rooms/${room}/proposals/${p6.id}/withdraw`, undefined, c)).statusCode).toBe(200);
+    expect((await post(`/api/rooms/${room}/decks/${id}/delete`, undefined, c)).statusCode).toBe(403);
+    expect((await post(`/api/rooms/${room}/decks/${id}/delete`, undefined, b)).statusCode).toBe(200);
+    expect((await get(`/api/rooms/${room}/decks`, a)).json().decks).toEqual([]);
   });
 });

@@ -181,7 +181,7 @@ export function App() {
             onEnrich={() => setEnrichOpen(true)}
           />
         )}
-        {tab === "stats" && <Stats onLogin={() => setAuth({ mode: "login" })} />}
+        {tab === "stats" && <Stats onLogin={() => setAuth({ mode: "login" })} onStudy={(id) => { pickDeck(id); setTab("study"); }} />}
         {tab === "me" && <Profile onAuth={(mode) => setAuth({ mode })} />}
       </main>
 

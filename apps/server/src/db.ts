@@ -121,6 +121,46 @@ const MIGRATIONS: string[] = [
     created_at INTEGER NOT NULL
   );
   CREATE INDEX room_messages_room ON room_messages(room_id, id);`,
+  // v9: shared decks in rooms; card changes are proposed and decided by a vote
+  `CREATE TABLE room_decks (
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    lang TEXT,
+    kind TEXT,
+    added_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    rev INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX room_decks_room ON room_decks(room_id);
+  CREATE TABLE room_cards (
+    id TEXT PRIMARY KEY,
+    deck_id TEXT NOT NULL REFERENCES room_decks(id) ON DELETE CASCADE,
+    data TEXT NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    rev INTEGER NOT NULL,
+    sort INTEGER NOT NULL
+  );
+  CREATE INDEX room_cards_deck ON room_cards(deck_id, sort);
+  CREATE TABLE room_proposals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    deck_id TEXT NOT NULL REFERENCES room_decks(id) ON DELETE CASCADE,
+    author_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    by_admin INTEGER NOT NULL DEFAULT 0,
+    action TEXT NOT NULL,
+    card_id TEXT,
+    data TEXT,
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at INTEGER NOT NULL,
+    decided_at INTEGER
+  );
+  CREATE INDEX room_proposals_deck ON room_proposals(deck_id, status);
+  CREATE TABLE room_votes (
+    proposal_id INTEGER NOT NULL REFERENCES room_proposals(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    yes INTEGER NOT NULL,
+    PRIMARY KEY (proposal_id, user_id)
+  );`,
 ];
 
 export type DB = DatabaseSync;
