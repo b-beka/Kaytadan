@@ -14,6 +14,7 @@ import { GenError, makeGenerator, MAX_TEXT_CHARS, type Focus, type Kind, type Op
 import { makeMedia, MEDIA_MAX_BYTES, MEDIA_TYPES, isHash } from "./media.ts";
 import { makePush, validTz, type PushSend, type PushSub } from "./push.ts";
 import { makeSocial, SocialError } from "./social.ts";
+import { makeRooms, MAX_MESSAGE, RoomError } from "./rooms.ts";
 import { isValidRecord, SYNC_KINDS, type SyncChange } from "@kaytadan/core";
 
 declare module "fastify" {
@@ -77,6 +78,7 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   const now = opts.now ?? Date.now;
   const repo = makeRepo(db);
   const social = makeSocial(db);
+  const rooms = makeRooms(db, { maxMembers: cfg.roomMaxMembers, perUser: cfg.roomsPerUser });
   const sync = makeSync(db);
   const dict = makeDict(db, { fetch: opts.fetch ?? fetch, ollamaUrl: cfg.ollamaUrl, ollamaModel: cfg.ollamaModel });
   const gen = makeGenerator({ fetch: opts.fetch ?? fetch, url: cfg.aiUrl, key: cfg.aiKey, model: cfg.aiModel, backupModel: cfg.aiBackupModel });
@@ -161,7 +163,7 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   });
 
   app.setErrorHandler((err, req, reply) => {
-    if (err instanceof HttpError || err instanceof GenError || err instanceof SocialError) return reply.code(err.status).send({ error: err.message });
+    if (err instanceof HttpError || err instanceof GenError || err instanceof SocialError || err instanceof RoomError) return reply.code(err.status).send({ error: err.message });
     if (err instanceof BusyError) return reply.code(503).send({ error: "Сервер занят, попробуйте через несколько секунд" });
     const e = err as { validation?: unknown; statusCode?: number; message?: string };
     if (e.validation) return reply.code(400).send({ error: "Проверьте введённые данные" });
@@ -241,16 +243,21 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   // 200 with user: null when signed out, so a normal visit doesn't log an error in the browser
   app.get("/api/me", async (req) => ({ user: req.user }));
 
-  app.post<{ Body: { login: string; password: string; invite?: string; setup?: string } }>(
+  app.post<{ Body: { login: string; password: string; invite?: string; setup?: string; room?: string } }>(
     "/api/auth/register",
-    { ...strict, schema: body({ login: LOGIN, password: PASSWORD, invite: str(0, 32), setup: str(0, 64) }, ["login", "password"]) },
+    { ...strict, schema: body({ login: LOGIN, password: PASSWORD, invite: str(0, 32), setup: str(0, 64), room: str(0, 32) }, ["login", "password"]) },
     async (req, reply) => {
       const { login, password } = req.body;
       const invite = req.body.invite?.trim().toUpperCase() || null;
+      // a room link works as an invitation to the app, as long as the room has space
+      const room = req.body.room?.trim() ? rooms.preview(req.body.room) : null;
+      if (req.body.room?.trim() && !room) throw new HttpError(403, "Ссылка на комнату недействительна");
+      if (room?.full) throw new HttpError(409, "Комната заполнена");
+      const byRoom = !!room && !invite;
       const setupOk = !!opts.setupToken && !!req.body.setup && safeEqual(req.body.setup.trim(), opts.setupToken);
       const first = !repo.hasUsers();
       if (first && !setupOk) throw new HttpError(403, "Для первого аккаунта нужен код настройки из окна сервера");
-      if (!first && !cfg.openRegistration) {
+      if (!first && !cfg.openRegistration && !byRoom) {
         if (!invite) throw new HttpError(403, "Нужен код приглашения");
         const st = repo.inviteState(invite, now());
         if (st === "used") throw new HttpError(403, "Этот код приглашения уже использован");
@@ -262,7 +269,7 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
       let user: User;
       try {
         // the final first-user / invite decision is made inside one transaction (no races)
-        user = repo.createUser(login, hash, { invite, openRegistration: cfg.openRegistration, setupOk }, now());
+        user = repo.createUser(login, hash, { invite, openRegistration: cfg.openRegistration || byRoom, setupOk }, now());
       } catch (e) {
         const msg = String((e as Error).message);
         if (msg.includes("UNIQUE")) throw new HttpError(409, "Этот логин уже занят");
@@ -272,7 +279,15 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
         throw e;
       }
       setSession(req, reply, user.id);
-      return reply.code(201).send({ user });
+      let joined: { id: string; name: string } | null = null;
+      if (room && req.body.room) {
+        try {
+          joined = rooms.joinByCode(req.body.room, user.id, now());
+        } catch {
+          /* the room filled up a moment ago: the account still works */
+        }
+      }
+      return reply.code(201).send({ user, room: joined });
     },
   );
 
@@ -520,6 +535,84 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
       return { ok: true, hidden: social.profile(u.id).hidden };
     },
   );
+
+  /* ---------- Rooms ---------- */
+  const viewer = (req: FastifyRequest) => {
+    const u = needUser(req);
+    return { id: u.id, isAdmin: u.isAdmin };
+  };
+  const roomName = str(1, 60);
+  app.get("/api/rooms", async (req) => {
+    const v = viewer(req);
+    return { rooms: rooms.mine(v.id), ...(v.isAdmin ? { all: rooms.all() } : {}), limits: rooms.limits };
+  });
+  app.post<{ Body: { name: string } }>("/api/rooms", { ...strict, schema: body({ name: roomName }, ["name"]) }, async (req) => {
+    if (!req.body.name.trim()) throw new HttpError(400, "Введите название комнаты");
+    return rooms.create(viewer(req), req.body.name, now());
+  });
+  // which room a link leads to; works signed out, so the sign-up form can say where the person is going
+  app.get<{ Querystring: { code: string } }>(
+    "/api/rooms/preview",
+    { ...strict, schema: { querystring: { type: "object", required: ["code"], properties: { code: str(4, 32) } } } },
+    async (req) => {
+      const p = rooms.preview(req.query.code);
+      if (!p) throw new HttpError(404, "Ссылка на комнату недействительна");
+      return p;
+    },
+  );
+  app.post<{ Body: { code: string } }>("/api/rooms/join", { ...strict, schema: body({ code: str(4, 32) }, ["code"]) }, async (req) =>
+    rooms.joinByCode(req.body.code, needUser(req).id, now()),
+  );
+  app.get<{ Params: { id: string } }>("/api/rooms/:id", async (req) =>
+    rooms.view(req.params.id, viewer(req), (code) => `${origin(req)}/#room=${code}`),
+  );
+  app.post<{ Params: { id: string }; Body: { name: string } }>("/api/rooms/:id/rename", { schema: body({ name: roomName }, ["name"]) }, async (req) => {
+    if (!req.body.name.trim()) throw new HttpError(400, "Введите название комнаты");
+    rooms.rename(req.params.id, viewer(req), req.body.name);
+    return { ok: true };
+  });
+  app.post<{ Params: { id: string } }>("/api/rooms/:id/link", async (req) => {
+    rooms.newLink(req.params.id, viewer(req));
+    return { ok: true };
+  });
+  app.post<{ Params: { id: string }; Body: { id: string } }>("/api/rooms/:id/kick", { schema: idBody }, async (req) => {
+    rooms.kick(req.params.id, viewer(req), req.body.id);
+    return { ok: true };
+  });
+  app.post<{ Params: { id: string } }>("/api/rooms/:id/leave", async (req) => {
+    rooms.leave(req.params.id, needUser(req).id);
+    return { ok: true };
+  });
+  app.post<{ Params: { id: string } }>("/api/rooms/:id/delete", async (req) => {
+    rooms.remove(req.params.id, viewer(req));
+    return { ok: true };
+  });
+  // the room's rating for the last 7 days; people who hide their progress show no numbers
+  app.get<{ Params: { id: string } }>("/api/rooms/:id/board", async (req) => {
+    const v = viewer(req);
+    rooms.access(req.params.id, v);
+    const rows = rooms.memberIds(req.params.id).map((m) => {
+      const me = m.id === v.id;
+      const hidden = !me && social.profile(m.id).hidden;
+      return { id: m.id, login: m.login, me, hidden, stats: hidden ? null : social.stats(m.id, now()) };
+    });
+    rows.sort((a, b) => (b.stats?.points7 ?? -1) - (a.stats?.points7 ?? -1) || a.login.localeCompare(b.login));
+    return { days: 7, rows };
+  });
+  app.get<{ Params: { id: string }; Querystring: { after?: number } }>(
+    "/api/rooms/:id/messages",
+    { schema: { querystring: { type: "object", properties: { after: { type: "integer", minimum: 0 } } } } },
+    async (req) => ({ messages: rooms.messages(req.params.id, viewer(req), req.query.after || undefined) }),
+  );
+  app.post<{ Params: { id: string }; Body: { text: string } }>(
+    "/api/rooms/:id/messages",
+    { config: { rateLimit: { max: 20, timeWindow: "1 minute" } }, schema: body({ text: str(1, MAX_MESSAGE * 2) }, ["text"]) },
+    async (req) => ({ message: rooms.post(req.params.id, viewer(req), req.body.text, now()) }),
+  );
+  app.post<{ Params: { id: string; mid: string } }>("/api/rooms/:id/messages/:mid/delete", async (req) => {
+    rooms.deleteMessage(req.params.id, viewer(req), Number(req.params.mid));
+    return { ok: true };
+  });
 
   /* ---------- Media ---------- */
   app.post<{ Body: { hashes: string[] } }>(

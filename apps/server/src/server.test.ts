@@ -675,3 +675,69 @@ describe("friends", () => {
     expect((await get("/api/friends", b)).json().friends).toEqual([]);
   });
 });
+
+describe("rooms", () => {
+  async function adminAndRoom(env: Record<string, string> = {}) {
+    if (Object.keys(env).length) {
+      await app.close();
+      db.close();
+      await make(env);
+    }
+    const a = await admin();
+    const room = (await post("/api/rooms", { name: "IELTS 2026" }, a)).json().id as string;
+    const view = (await get(`/api/rooms/${room}`, a)).json();
+    return { a, room, code: view.code as string, url: view.url as string };
+  }
+
+  it("a room link signs a new person up, joins them and lets them chat", async () => {
+    const { a, room, code, url } = await adminAndRoom();
+    expect(url).toContain(`#room=${code}`);
+    expect((await get(`/api/rooms/preview?code=${code}`)).json()).toMatchObject({ name: "IELTS 2026", members: 1, full: false });
+    // no invite code needed: the room link is the invitation
+    const res = await post("/api/auth/register", { login: "dana", password: "correct-horse", room: code });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().room.name).toBe("IELTS 2026");
+    const b = sessionOf(res);
+    const bView = (await get(`/api/rooms/${room}`, b)).json();
+    expect(bView.members.map((m: { login: string }) => m.login)).toEqual(["aigerim", "dana"]);
+    expect(bView.manage).toBe(false);
+    expect(bView.code).toBeUndefined();
+    expect((await post(`/api/rooms/${room}/messages`, { text: "  Привет всем!  " }, b)).statusCode).toBe(200);
+    const msgs = (await get(`/api/rooms/${room}/messages`, a)).json().messages;
+    expect(msgs.map((m: { login: string; text: string }) => `${m.login}: ${m.text}`)).toEqual(["dana: Привет всем!"]);
+    expect((await get(`/api/rooms/${room}/messages?after=${msgs[0].id}`, a)).json().messages).toEqual([]);
+    // only the room admin removes other people's messages
+    const own = (await post(`/api/rooms/${room}/messages`, { text: "admin here" }, a)).json().message;
+    expect((await post(`/api/rooms/${room}/messages/${own.id}/delete`, undefined, b)).statusCode).toBe(403);
+    expect((await post(`/api/rooms/${room}/messages/${msgs[0].id}/delete`, undefined, a)).statusCode).toBe(200);
+    expect((await get(`/api/rooms/${room}/board`, b)).json().rows).toHaveLength(2);
+  });
+
+  it("respects the member limit, a bad link and the admin's powers", async () => {
+    const { a, room, code } = await adminAndRoom({ ROOM_MAX_MEMBERS: "2" });
+    expect((await post("/api/auth/register", { login: "nobody", password: "correct-horse", room: "WRONG1234" })).statusCode).toBe(403);
+    const b = sessionOf(await post("/api/auth/register", { login: "dana", password: "correct-horse", room: code }));
+    expect((await post("/api/auth/register", { login: "timur", password: "correct-horse", room: code })).statusCode).toBe(409);
+    const bId = (await get(`/api/rooms/${room}`, a)).json().members[1].id;
+    // a member cannot manage; the admin can kick and make a new link
+    expect((await post(`/api/rooms/${room}/rename`, { name: "Mine" }, b)).statusCode).toBe(403);
+    expect((await post(`/api/rooms/${room}/kick`, { id: bId }, a)).statusCode).toBe(200);
+    expect((await get(`/api/rooms/${room}`, b)).statusCode).toBe(403);
+    await post(`/api/rooms/${room}/link`, undefined, a);
+    expect((await post("/api/rooms/join", { code }, b)).statusCode).toBe(404);
+  });
+
+  it("the server admin sees and manages rooms they are not in; leaving hands the room over", async () => {
+    const a = await admin();
+    const inv = await invite(a);
+    const b = sessionOf(await post("/api/auth/register", { login: "dana", password: "correct-horse", invite: inv }));
+    const room = (await post("/api/rooms", { name: "Dana's room" }, b)).json().id as string;
+    expect((await get("/api/rooms", a)).json().all.map((r: { name: string }) => r.name)).toEqual(["Dana's room"]);
+    expect((await get(`/api/rooms/${room}`, a)).json()).toMatchObject({ member: false, manage: true });
+    expect((await post(`/api/rooms/${room}/messages`, { text: "hi" }, a)).statusCode).toBe(403);
+    expect((await post(`/api/rooms/${room}/rename`, { name: "Renamed" }, a)).statusCode).toBe(200);
+    // dana leaves as the only member: the room is gone
+    await post(`/api/rooms/${room}/leave`, undefined, b);
+    expect((await get(`/api/rooms/${room}`, a)).statusCode).toBe(404);
+  });
+});

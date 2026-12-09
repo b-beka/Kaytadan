@@ -27,7 +27,6 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     try {
       const st = await api<{ registration: Registration }>("/api/auth/status");
       setRegistration(st.registration);
-      setServer("online");
     } catch {
       setServer("offline");
       return;
@@ -37,6 +36,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) setUser(null);
     }
+    // "online" only after the account is known, so "online + no user" really means signed out
+    setServer("online");
   }, []);
 
   useEffect(() => {

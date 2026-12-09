@@ -17,6 +17,7 @@ import { TestSheet } from "./components/TestSheet";
 import { applyUpdate, onPwaChange, updateReady } from "./lib/pwa";
 import { useAccount } from "./lib/account";
 import { api, ApiError } from "./lib/api";
+import { OPEN_ROOM_EVENT, OPEN_ROOM_KEY } from "./screens/Rooms";
 import { IconCards, IconChart, IconDecks, IconPlus, IconUser } from "./components/Icons";
 
 type Tab = "study" | "decks" | "stats" | "me";
@@ -28,10 +29,11 @@ function sharedWord(text: string): string {
 }
 const DECK_KEY = "kaytadan-deck";
 const FRIEND_KEY = "kaytadan-friend";
+const ROOM_LINK_KEY = "kaytadan-room-link";
 
 export function App() {
   const { haptic, toast } = useUi();
-  const { user } = useAccount();
+  const { user, server } = useAccount();
   const [tab, setTab] = useState<Tab>("study");
   const [deckId, setDeckIdState] = useState<string | null>(() => {
     try {
@@ -54,7 +56,13 @@ export function App() {
   useEffect(() => {
     const h = new URLSearchParams(location.hash.slice(1));
     const q = new URLSearchParams(location.search);
-    const invite = h.get("invite"), reset = h.get("reset"), friend = h.get("friend");
+    const invite = h.get("invite"), reset = h.get("reset"), friend = h.get("friend"), room = h.get("room");
+    if (room) {
+      // joined once the account is known; signed-out people get the sign-up form with the room code
+      sessionStorage.setItem(ROOM_LINK_KEY, room);
+      setTab("stats");
+      sessionStorage.setItem("kaytadan-stats", "rooms");
+    }
     if (friend) {
       // handled once the account is known: right away if signed in, after signing in otherwise
       sessionStorage.setItem(FRIEND_KEY, friend);
@@ -74,7 +82,7 @@ export function App() {
     if (location.pathname === "/share") {
       setWordSheet({ word: sharedWord(q.get("text") || q.get("title") || "") });
     }
-    if (invite || reset || friend || q.size || location.pathname !== "/") history.replaceState(null, "", "/");
+    if (invite || reset || friend || room || q.size || location.pathname !== "/") history.replaceState(null, "", "/");
   }, []);
 
   // "add me as a friend" link: send the request as soon as we know who is signed in
@@ -88,6 +96,27 @@ export function App() {
       .then((r) => toast(r.result === "friends" ? `Вы теперь друзья с ${r.person.login}` : `Заявка в друзья отправлена: ${r.person.login}`))
       .catch((e) => toast(e instanceof ApiError ? e.message : "Не удалось отправить заявку в друзья"));
   }, [user, toast]);
+
+  // room link: join as soon as we know who is signed in; offer sign-up (or sign-in) otherwise
+  useEffect(() => {
+    const code = sessionStorage.getItem(ROOM_LINK_KEY);
+    if (!code || server !== "online") return;
+    if (!user) {
+      setAuth((a) => a ?? { mode: "register", room: code });
+      return;
+    }
+    sessionStorage.removeItem(ROOM_LINK_KEY);
+    setAuth((a) => (a?.room ? null : a));
+    api<{ id: string; name: string }>("/api/rooms/join", { body: { code } })
+      .then((r) => {
+        toast(`Вы в комнате «${r.name}»`);
+        sessionStorage.setItem(OPEN_ROOM_KEY, r.id);
+        sessionStorage.setItem("kaytadan-stats", "rooms");
+        setTab("stats");
+        window.dispatchEvent(new Event(OPEN_ROOM_EVENT));
+      })
+      .catch((e) => toast(e instanceof ApiError ? e.message : "Не удалось войти в комнату"));
+  }, [user, server, toast]);
 
   // a new version was downloaded in the background: offer to switch to it
   useEffect(

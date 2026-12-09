@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type User } from "../lib/api";
 import { useAccount } from "../lib/account";
 import { useUi } from "../lib/ui";
@@ -9,6 +9,8 @@ export interface AuthRequest {
   mode: AuthMode;
   invite?: string;
   token?: string;
+  /** code from a room link: it replaces the invite code and joins the room */
+  room?: string;
 }
 
 const TITLES: Record<AuthMode, string> = {
@@ -39,7 +41,13 @@ function AuthForm({ request, onClose }: { request: AuthRequest; onClose: () => v
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const needsInvite = mode === "register" && registration === "invite";
+  const [roomInfo, setRoomInfo] = useState<{ name: string; full: boolean } | null>(null);
+  useEffect(() => {
+    if (!request.room) return;
+    api<{ name: string; full: boolean }>(`/api/rooms/preview?code=${encodeURIComponent(request.room)}`).then(setRoomInfo, () => setRoomInfo(null));
+  }, [request.room]);
+  const byRoom = !!request.room && !!roomInfo && !roomInfo.full;
+  const needsInvite = mode === "register" && registration === "invite" && !byRoom;
   const first = mode === "register" && registration === "first";
   const newPassword = mode === "register" || mode === "reset" || mode === "password";
 
@@ -54,7 +62,7 @@ function AuthForm({ request, onClose }: { request: AuthRequest; onClose: () => v
     try {
       if (mode === "login" || mode === "register") {
         const res = await api<{ user: User }>(`/api/auth/${mode}`, {
-          body: mode === "login" ? { login, password } : { login, password, ...(invite.trim() ? { invite: invite.trim() } : {}), ...(first ? { setup: setup.trim() } : {}) },
+          body: mode === "login" ? { login, password } : { login, password, ...(invite.trim() ? { invite: invite.trim() } : {}), ...(first ? { setup: setup.trim() } : {}), ...(byRoom ? { room: request.room } : {}) },
         });
         setUser(res.user);
         toast(mode === "login" ? `Вы вошли как ${res.user.login}` : `Аккаунт ${res.user.login} создан`);
@@ -82,6 +90,15 @@ function AuthForm({ request, onClose }: { request: AuthRequest; onClose: () => v
           <button type="button" aria-pressed={mode === "login"} onClick={() => { setMode("login"); setError(""); }}>Вход</button>
           <button type="button" aria-pressed={mode === "register"} onClick={() => { setMode("register"); setError(""); }}>Регистрация</button>
         </div>
+      )}
+      {request.room && roomInfo && (mode === "login" || mode === "register") && (
+        <p className="note">
+          {roomInfo.full
+            ? `Комната «${roomInfo.name}» заполнена — попросите админа освободить место.`
+            : mode === "register"
+              ? `После регистрации вы попадёте в комнату «${roomInfo.name}». Код приглашения не нужен.`
+              : `После входа вы попадёте в комнату «${roomInfo.name}».`}
+        </p>
       )}
       {first && <p className="note">Это первый аккаунт на сервере — он станет администратором и сможет приглашать других.</p>}
       {(mode === "login" || mode === "register") && (

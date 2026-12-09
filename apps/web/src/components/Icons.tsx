@@ -61,3 +61,9 @@ export const IconTest = (p: SVGProps<SVGSVGElement>) => (
 export const IconMore = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base({ strokeWidth: 2.6, ...p })}><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
 );
+export const IconBack = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base({ width: 20, height: 20, strokeWidth: 2.2, ...p })}><path d="M15 5l-7 7 7 7" /></svg>
+);
+export const IconSend = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base({ width: 20, height: 20, strokeWidth: 2, ...p })}><path d="M5 12h13M12 5l7 7-7 7" /></svg>
+);

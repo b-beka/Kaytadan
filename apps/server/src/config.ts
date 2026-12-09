@@ -19,6 +19,9 @@ export interface Config {
   /** when false, everyone except the first user needs an invite code */
   openRegistration: boolean;
   sessionDays: number;
+  /** most people in one room (ROOM_MAX_MEMBERS) and rooms one person may create (ROOMS_PER_USER); the server admin has no room limit */
+  roomMaxMembers: number;
+  roomsPerUser: number;
   /** extra host names the server answers to (comma-separated ALLOWED_HOSTS), e.g. a LAN name */
   allowedHosts: string[];
   /** local AI for translations and checks; disabled when OLLAMA_MODEL is empty */
@@ -49,6 +52,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     webOrigins: (env.WEB_ORIGINS ?? "").split(",").map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean),
     openRegistration: bool(env.OPEN_REGISTRATION, false),
     sessionDays: Number(env.SESSION_DAYS ?? 90),
+    roomMaxMembers: Math.max(2, Number(env.ROOM_MAX_MEMBERS ?? 50)),
+    roomsPerUser: Math.max(1, Number(env.ROOMS_PER_USER ?? 5)),
     ollamaUrl: (env.OLLAMA_URL ?? "http://127.0.0.1:11434").replace(/\/+$/, ""),
     ollamaModel: env.OLLAMA_MODEL?.trim() || null,
     aiUrl: (env.AI_URL ?? "https://openrouter.ai/api/v1").replace(/\/+$/, ""),

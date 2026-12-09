@@ -431,3 +431,40 @@ tr:last-child td { border-bottom: 0; }
   .sheet-head { padding: 16px 12px 10px 20px; }
   .sheet-body { padding: 0 20px 24px; }
 }
+
+/* ===== Rooms ===== */
+.room { display: grid; gap: 12px; }
+.room-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; margin: -4px 0 0 -10px; }
+.room-head .t { display: grid; gap: 1px; min-width: 0; }
+.room-head .t b { font-weight: 600; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-head .t small { color: var(--muted); font-size: 12.5px; }
+.room-row { grid-template-columns: minmax(0, 1fr) auto; }
+.room-row + .room-row { border-top: 1px solid var(--line); }
+.chat { display: grid; gap: 8px; }
+.chat-list {
+  height: calc(100dvh - var(--tabs) - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px) - 330px); min-height: 220px;
+  overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 3px;
+  padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card);
+}
+.chat-empty { margin: auto; text-align: center; max-width: 30ch; }
+.msg { display: grid; justify-items: start; max-width: 82%; }
+.msg.head { margin-top: 8px; }
+.msg.head:first-child { margin-top: 0; }
+.msg.mine { justify-items: end; align-self: flex-end; }
+.msg-meta { display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: var(--muted); padding: 0 4px 2px; }
+.msg-meta b { color: var(--ink); font-weight: 600; font-size: 12.5px; }
+.bubble {
+  border: 0; text-align: left; font: inherit; font-size: 15px; line-height: 1.4; color: var(--ink);
+  padding: 8px 12px; border-radius: 14px; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.bubble:disabled { opacity: 1; cursor: default; }
+.msg.mine .bubble { background: var(--ink); color: var(--bg); }
+.chat-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.chat-form textarea {
+  min-height: 48px; max-height: 140px; resize: none; padding: 12px 14px; border-radius: var(--r-sm); border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); font: inherit; font-size: 16px; line-height: 1.4; outline: none; field-sizing: content;
+}
+.chat-form textarea:focus { border-color: var(--ink); box-shadow: 0 0 0 3px var(--accent-soft); }
+.chat-form .send { width: 48px; height: 48px; background: var(--ink); color: var(--bg); }
+.chat-form .send:hover { background: var(--ink); opacity: .9; }
+.chat-form .send:disabled { opacity: .35; }

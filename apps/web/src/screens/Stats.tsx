@@ -1,28 +1,43 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { startOfDay } from "@kaytadan/core";
 import { db } from "../lib/db";
 import { plural } from "../lib/ui";
 import { Friends } from "./Friends";
+import { OPEN_ROOM_EVENT, Rooms } from "./Rooms";
 
 const DAY = 86_400_000;
 const WEEKDAYS = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
 
-/** Progress tab: the user's own numbers, or friends and the rating. */
+type View = "me" | "friends" | "rooms";
+const VIEWS: View[] = ["me", "friends", "rooms"];
+
+/** Progress tab: the user's own numbers, friends and the rating, or rooms. */
 export function Stats({ onLogin }: { onLogin: () => void }) {
-  const [view, setView] = useState<"me" | "friends">(() => (sessionStorage.getItem("kaytadan-stats") === "friends" ? "friends" : "me"));
-  const pick = (v: "me" | "friends") => {
+  const read = () => {
+    const v = sessionStorage.getItem("kaytadan-stats") as View;
+    return VIEWS.includes(v) ? v : "me";
+  };
+  const [view, setView] = useState<View>(read);
+  // a room link switches here while the tab is already open
+  useEffect(() => {
+    const on = () => setView(read());
+    window.addEventListener(OPEN_ROOM_EVENT, on);
+    return () => window.removeEventListener(OPEN_ROOM_EVENT, on);
+  }, []);
+  const pick = (v: View) => {
     setView(v);
     sessionStorage.setItem("kaytadan-stats", v);
   };
   return (
     <>
       <div className="scr-head"><h2>Прогресс</h2></div>
-      <div className="seg" role="group" aria-label="Чей прогресс" style={{ ["--n" as string]: 2, marginBottom: 14 }}>
+      <div className="seg" role="group" aria-label="Раздел" style={{ ["--n" as string]: 3, marginBottom: 14 }}>
         <button aria-pressed={view === "me"} onClick={() => pick("me")}>Мой</button>
         <button aria-pressed={view === "friends"} onClick={() => pick("friends")}>Друзья</button>
+        <button aria-pressed={view === "rooms"} onClick={() => pick("rooms")}>Комнаты</button>
       </div>
-      {view === "me" ? <MyStats /> : <Friends onLogin={onLogin} />}
+      {view === "me" ? <MyStats /> : view === "friends" ? <Friends onLogin={onLogin} /> : <Rooms onLogin={onLogin} />}
     </>
   );
 }
