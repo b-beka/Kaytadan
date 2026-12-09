@@ -3,7 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { buildQueue, formatInterval, preview, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
 import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
 import { playWord, plural, useUi } from "../lib/ui";
-import { IconChevronDown, IconEdit, IconHelp, IconSpeak, IconUndo } from "../components/Icons";
+import { IconChevronDown, IconEdit, IconHelp, IconPractice, IconSpeak, IconUndo } from "../components/Icons";
 import { Sheet } from "../components/Sheet";
 import { TypeCard, typePair } from "./TypeCard";
 import { mediaUrl } from "../lib/media";
@@ -40,9 +40,11 @@ interface Props {
   onEdit: (card: Card) => void;
   onAddWords: () => void;
   onGoDecks: () => void;
+  /** open the practice modes; "cram" goes straight to "Повторить всё сейчас" */
+  onPractice: (mode?: "cram") => void;
 }
 
-export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }: Props) {
+export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks, onPractice }: Props) {
   const { prefs, toast, haptic } = useUi();
   const [now, setNow] = useState(() => Date.now());
   const [undos, setUndos] = useState<AnswerUndo[]>([]);
@@ -149,9 +151,14 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }
           </label>
           <span className="num">{current ? `Осталось ${queue.length} · сделано ${doneToday}` : "На сегодня всё"}</span>
         </div>
-        <button className="icon-btn" onClick={() => setHint(true)} aria-label="Как учиться" title="Как учиться">
-          <IconHelp />
-        </button>
+        <div className="acts">
+          <button className="icon-btn" onClick={() => onPractice()} aria-label="Тренировки" title="Тренировки: пары, диктант, заучивание…">
+            <IconPractice />
+          </button>
+          <button className="icon-btn" onClick={() => setHint(true)} aria-label="Как учиться" title="Как учиться">
+            <IconHelp />
+          </button>
+        </div>
       </div>
       <div className="counts">
         {(["new", "learn", "rev"] as const).map((s) => (
@@ -196,7 +203,7 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }
           onEdit={() => onEdit(current)}
         />
       ) : cards && today ? (
-        <Finished cards={cards} today={today.length} correct={today.filter((r) => r.grade > 0).length} now={now} onAddWords={onAddWords} onGoDecks={onGoDecks} />
+        <Finished cards={cards} today={today.length} correct={today.filter((r) => r.grade > 0).length} now={now} onAddWords={onAddWords} onGoDecks={onGoDecks} onPractice={onPractice} />
       ) : (
         <div className="deckarea" />
       )}
@@ -222,8 +229,8 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }
   );
 }
 
-function Finished({ cards, today, correct, now, onAddWords, onGoDecks }: {
-  cards: Card[]; today: number; correct: number; now: number; onAddWords: () => void; onGoDecks: () => void;
+function Finished({ cards, today, correct, now, onAddWords, onGoDecks, onPractice }: {
+  cards: Card[]; today: number; correct: number; now: number; onAddWords: () => void; onGoDecks: () => void; onPractice: (mode?: "cram") => void;
 }) {
   const live = cards.filter((c) => !c.deleted);
   const learning = live.filter((c) => c.state === "learn").sort((a, b) => a.due - b.due);
@@ -249,8 +256,18 @@ function Finished({ cards, today, correct, now, onAddWords, onGoDecks }: {
             <div><b className="num">{Math.round((correct / today) * 100)}%</b><span>вспомнили</span></div>
           </div>
         )}
-        <button className="btn primary" onClick={onAddWords}>Добавить слова</button>
-        <button className="btn" onClick={onGoDecks}>Другая колода</button>
+        {live.length >= 2 ? (
+          <>
+            <button className="btn primary" onClick={() => onPractice("cram")}>Повторить всё сейчас</button>
+            <button className="btn" onClick={() => onPractice()}>Другие тренировки</button>
+            <button className="btn" onClick={onGoDecks}>Другая колода</button>
+          </>
+        ) : (
+          <>
+            <button className="btn primary" onClick={onAddWords}>Добавить слова</button>
+            <button className="btn" onClick={onGoDecks}>Другая колода</button>
+          </>
+        )}
       </div>
     </div>
   );

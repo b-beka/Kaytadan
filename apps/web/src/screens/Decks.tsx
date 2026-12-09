@@ -63,7 +63,7 @@ export function Decks({ onOpen, onNewDeck, onEditDeck, onImport, onFromDoc, onTe
       <div className="scr-head">
         <h2>Колоды</h2>
         <div className="acts">
-          <button className="icon-btn" onClick={onTest} aria-label="Тест по колоде" title="Тест по колоде">
+          <button className="icon-btn" onClick={onTest} aria-label="Тренировки и тест" title="Тренировки и тест">
             <IconTest />
           </button>
           <button className="icon-btn" onClick={onFromDoc} aria-label="Карточки и тест из документа" title="Из документа">

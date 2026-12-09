@@ -70,3 +70,7 @@ export const IconSend = (p: SVGProps<SVGSVGElement>) => (
 export const IconChevronDown = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base({ width: 14, height: 14, strokeWidth: 2.2, ...p })}><path d="M6 9l6 6 6-6" /></svg>
 );
+/** practice modes: four small tiles */
+export const IconPractice = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base({ width: 20, height: 20, strokeWidth: 1.9, ...p })}><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><path d="M14 16.5l2 2 3.5-4" /></svg>
+);

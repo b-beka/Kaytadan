@@ -18,6 +18,7 @@ import { applyUpdate, onPwaChange, updateReady } from "./lib/pwa";
 import { useAccount } from "./lib/account";
 import { api, ApiError } from "./lib/api";
 import { OPEN_ROOM_EVENT, OPEN_ROOM_KEY } from "./screens/Rooms";
+import { PracticeSheet, type Mode } from "./components/Practice";
 import { IconCards, IconChart, IconDecks, IconPlus, IconUser } from "./components/Icons";
 
 type Tab = "study" | "decks" | "stats" | "me";
@@ -49,6 +50,7 @@ export function App() {
   const [enrichOpen, setEnrichOpen] = useState(false);
   const [docOpen, setDocOpen] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
+  const [practice, setPractice] = useState<{ mode: Mode | null } | null>(null);
 
   // Links from the admin: #invite=CODE opens registration, #reset=TOKEN opens the new-password form.
   // The secret is after "#", so it never reaches the server; we also remove it from the address bar.
@@ -164,6 +166,7 @@ export function App() {
             onEdit={(card) => setWordSheet({ card })}
             onAddWords={() => setWordSheet({})}
             onGoDecks={() => go("decks")}
+            onPractice={(mode) => setPractice({ mode: mode ?? null })}
           />
         )}
         {tab === "decks" && (
@@ -177,7 +180,7 @@ export function App() {
             onEditDeck={(deck) => setDeckSheet({ deck })}
             onImport={() => setImportOpen(true)}
             onFromDoc={() => setDocOpen(true)}
-            onTest={() => setTestOpen(true)}
+            onTest={() => setPractice({ mode: null })}
             onEnrich={() => setEnrichOpen(true)}
           />
         )}
@@ -200,6 +203,7 @@ export function App() {
       <AuthSheet request={auth} onClose={() => setAuth(null)} />
       <EnrichSheet open={enrichOpen} onClose={() => setEnrichOpen(false)} />
       <DocSheet open={docOpen} decks={decks} onClose={() => setDocOpen(false)} onDone={(id) => { pickDeck(id); setTab("decks"); }} onLogin={() => { setDocOpen(false); setAuth({ mode: "login" }); }} />
+      <PracticeSheet open={!!practice} decks={decks} defaultDeckId={current?.id} startMode={practice?.mode} onClose={() => setPractice(null)} onTest={() => { setPractice(null); setTestOpen(true); }} />
       <TestSheet open={testOpen} decks={decks} defaultDeckId={current?.id} onClose={() => setTestOpen(false)} onLogin={() => { setTestOpen(false); setAuth({ mode: "login" }); }} />
       <DeckSheet open={!!deckSheet} deck={deckSheet?.deck} onClose={() => setDeckSheet(null)} onCreated={pickDeck} />
     </div>
