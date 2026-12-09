@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Deck } from "@kaytadan/core";
 import { api, ApiError } from "../lib/api";
 import { useAccount } from "../lib/account";
@@ -8,6 +8,7 @@ import { clip, LIMITS, stamp } from "../lib/clock";
 import { plural, useUi } from "../lib/ui";
 import { Sheet } from "./Sheet";
 import { LANGS } from "./DeckSheet";
+import { Quiz } from "./Quiz";
 
 interface Props {
   open: boolean;
@@ -19,13 +20,26 @@ interface Props {
 
 interface GenCard { word: string; translation: string; example?: string }
 interface GenQuestion { q: string; options: string[]; answer: number; explain?: string }
-type GenResult = { kind: "cards"; cards: GenCard[] } | { kind: "quiz"; questions: GenQuestion[] };
+type Focus = "words" | "terms" | "dates";
 
-/** Percent of right answers and a mark on the 5-point scale: 90%+ → 5, 75%+ → 4, 50%+ → 3, otherwise 2. */
-export function grade(right: number, total: number): { percent: number; mark: number } {
-  const percent = total ? Math.round((right / total) * 100) : 0;
-  return { percent, mark: percent >= 90 ? 5 : percent >= 75 ? 4 : percent >= 50 ? 3 : 2 };
+/** The AI reads at most this much at once (the server's limit), so a book is studied part by part. */
+const PART = 12_000;
+/** Splits a long text into parts of up to PART characters, cutting after a sentence where possible. */
+function splitParts(text: string): string[] {
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > PART) {
+    const slice = rest.slice(0, PART);
+    const cut = Math.max(slice.lastIndexOf(". "), slice.lastIndexOf("! "), slice.lastIndexOf("? "));
+    const end = cut > PART * 0.6 ? cut + 1 : PART;
+    parts.push(rest.slice(0, end).trim());
+    rest = rest.slice(end);
+  }
+  if (rest.trim()) parts.push(rest.trim());
+  return parts;
 }
+
+type GenResult = { kind: "cards"; cards: GenCard[] } | { kind: "quiz"; questions: GenQuestion[] };
 
 export function DocSheet({ open, decks, onClose, onDone, onLogin }: Props) {
   return (
@@ -43,6 +57,8 @@ function DocForm({ decks, onClose, onDone, onLogin }: Omit<Props, "open">) {
   const [text, setText] = useState("");
   const [over, setOver] = useState(false);
   const [kind, setKind] = useState<"cards" | "quiz">("cards");
+  const [focus, setFocus] = useState<Focus>("terms");
+  const [part, setPart] = useState(0);
   const [count, setCount] = useState(10);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -52,6 +68,8 @@ function DocForm({ decks, onClose, onDone, onLogin }: Omit<Props, "open">) {
     if (!user) return;
     api<{ ready: boolean }>("/api/ai/status").then((s) => setReady(s.ready), () => setReady(false));
   }, [user]);
+
+  const parts = useMemo(() => (text ? splitParts(text) : []), [text]);
 
   if (server === "checking") return <p className="note">Проверяем сервер…</p>;
   if (server === "offline")
@@ -70,6 +88,7 @@ function DocForm({ decks, onClose, onDone, onLogin }: Omit<Props, "open">) {
     setError("");
     setResult(null);
     setText("");
+    setPart(0);
     setFileName(f.name);
     try {
       setText(await readDocText(f));
@@ -82,7 +101,8 @@ function DocForm({ decks, onClose, onDone, onLogin }: Omit<Props, "open">) {
     setBusy(true);
     setError("");
     try {
-      setResult(await api<GenResult>("/api/ai/generate", { body: { kind, text: text.slice(0, 24_000), count, lang: "ru" } }));
+      const body = { kind, text: parts[part] ?? text.slice(0, PART), count, lang: "ru", ...(kind === "cards" ? { focus } : {}) };
+      setResult(await api<GenResult>("/api/ai/generate", { body }));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Не получилось, попробуйте ещё раз");
     } finally {
@@ -91,7 +111,7 @@ function DocForm({ decks, onClose, onDone, onLogin }: Omit<Props, "open">) {
   };
 
   if (result?.kind === "cards")
-    return <CardsResult cards={result.cards} fileName={fileName} decks={decks} onBack={() => setResult(null)} onSaved={(id, n) => { toast(`Добавлено ${n} ${plural(n, "карточка", "карточки", "карточек")}`); onDone(id); onClose(); }} />;
+    return <CardsResult cards={result.cards} focus={focus} fileName={fileName} decks={decks} onBack={() => setResult(null)} onSaved={(id, n) => { toast(`Добавлено ${n} ${plural(n, "карточка", "карточки", "карточек")}`); onDone(id); onClose(); }} />;
   if (result?.kind === "quiz") return <Quiz questions={result.questions} onNew={() => setResult(null)} />;
 
   return (
@@ -103,7 +123,9 @@ function DocForm({ decks, onClose, onDone, onLogin }: Omit<Props, "open">) {
         onDrop={(e) => { e.preventDefault(); setOver(false); pick(e.dataTransfer.files[0]); }}
       >
         <b>{fileName || "Выберите или перетащите документ"}</b>
-        {text ? `${text.length.toLocaleString("ru-RU")} символов${text.length > 12_000 ? " · ИИ прочитает первые 12 000" : ""}` : "PDF, Word (.docx) или TXT · лекция, статья, глава учебника"}
+        {text
+          ? `${text.length.toLocaleString("ru-RU")} символов${parts.length > 1 ? ` · ${parts.length} ${plural(parts.length, "часть", "части", "частей")}, ИИ читает по одной` : ""}`
+          : "PDF, Word (.docx) или TXT · лекция, статья, глава, книга"}
         <input type="file" hidden accept={DOC_ACCEPT} onChange={(e) => pick(e.target.files?.[0])} />
       </label>
 
@@ -113,6 +135,29 @@ function DocForm({ decks, onClose, onDone, onLogin }: Omit<Props, "open">) {
             <button aria-pressed={kind === "cards"} onClick={() => setKind("cards")}>Карточки</button>
             <button aria-pressed={kind === "quiz"} onClick={() => setKind("quiz")}>Тест</button>
           </div>
+          {kind === "cards" && (
+            <div className="field">
+              <span className="label">Что выписать</span>
+              <div className="seg" role="group" aria-label="Что выписать" style={{ ["--n" as string]: 3 }}>
+                <button aria-pressed={focus === "terms"} onClick={() => setFocus("terms")}>Термины</button>
+                <button aria-pressed={focus === "dates"} onClick={() => setFocus("dates")}>Даты</button>
+                <button aria-pressed={focus === "words"} onClick={() => setFocus("words")}>Слова</button>
+              </div>
+              <small className="note">
+                {focus === "terms" ? "Термин — определение." : focus === "dates" ? "Событие — дата, только из текста." : "Иностранное слово — перевод."}
+              </small>
+            </div>
+          )}
+          {parts.length > 1 && (
+            <div className="field">
+              <label htmlFor="doc-part">Какая часть</label>
+              <select id="doc-part" value={part} onChange={(e) => setPart(Number(e.target.value))}>
+                {parts.map((p, i) => (
+                  <option key={i} value={i}>{`Часть ${i + 1}: «${p.slice(0, 40).trim()}…»`}</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="field">
             <label htmlFor="doc-count">{kind === "cards" ? "Сколько карточек" : "Сколько вопросов"}</label>
             <select id="doc-count" value={count} onChange={(e) => setCount(Number(e.target.value))}>
@@ -132,7 +177,7 @@ function DocForm({ decks, onClose, onDone, onLogin }: Omit<Props, "open">) {
   );
 }
 
-function CardsResult({ cards, fileName, decks, onBack, onSaved }: { cards: GenCard[]; fileName: string; decks: Deck[]; onBack: () => void; onSaved: (deckId: string, n: number) => void }) {
+function CardsResult({ cards, focus, fileName, decks, onBack, onSaved }: { cards: GenCard[]; focus: Focus; fileName: string; decks: Deck[]; onBack: () => void; onSaved: (deckId: string, n: number) => void }) {
   const [target, setTarget] = useState("new");
   const [name, setName] = useState(fileName.replace(/\.[^.]+$/, ""));
   const [lang, setLang] = useState("ru-RU");
@@ -144,7 +189,8 @@ function CardsResult({ cards, fileName, decks, onBack, onSaved }: { cards: GenCa
     let deckId = target;
     if (target === "new") {
       deckId = uid();
-      await db.decks.add({ id: deckId, name: clip(name.trim(), LIMITS.deckName) || "Из документа", lang, createdAt: now, updatedAt: now });
+      const kind = focus === "words" ? {} : { kind: "subject" as const };
+      await db.decks.add({ id: deckId, name: clip(name.trim(), LIMITS.deckName) || "Из документа", lang, ...kind, createdAt: now, updatedAt: now });
     }
     const safe = cards.map((c) => ({ word: clip(c.word, LIMITS.word)!, translation: clip(c.translation, LIMITS.text), example: clip(c.example, LIMITS.text) }));
     await db.cards.bulkAdd(safe.map((w, i) => makeCard(deckId, w, now + i)));
@@ -154,7 +200,7 @@ function CardsResult({ cards, fileName, decks, onBack, onSaved }: { cards: GenCa
   return (
     <>
       <div>
-        <div className="label" style={{ marginBottom: 6 }}>ИИ выбрал {cards.length} {plural(cards.length, "термин", "термина", "терминов")}</div>
+        <div className="label" style={{ marginBottom: 6 }}>ИИ выбрал {cards.length} {plural(cards.length, "карточку", "карточки", "карточек")}</div>
         <div className="list doc-cards">
           {cards.map((c, i) => (
             <div className="item" key={i}>
@@ -193,83 +239,6 @@ function CardsResult({ cards, fileName, decks, onBack, onSaved }: { cards: GenCa
         <button className="btn" onClick={onBack} disabled={busy}>Назад</button>
         <button className="btn primary" onClick={save} disabled={busy}>Добавить {cards.length}</button>
       </div>
-    </>
-  );
-}
-
-const shuffle = <T,>(a: T[]) => {
-  const b = [...a];
-  for (let i = b.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [b[i], b[j]] = [b[j], b[i]];
-  }
-  return b;
-};
-
-function Quiz({ questions, onNew }: { questions: GenQuestion[]; onNew: () => void }) {
-  const [order, setOrder] = useState(() => shuffle(questions));
-  const [i, setI] = useState(0);
-  const [chosen, setChosen] = useState<number | null>(null);
-  const [right, setRight] = useState(0);
-
-  const restart = () => {
-    setOrder(shuffle(questions));
-    setI(0);
-    setChosen(null);
-    setRight(0);
-  };
-
-  if (i >= order.length) {
-    const { percent, mark } = grade(right, order.length);
-    return (
-      <>
-        <div className="quiz-score">
-          <span>Тест завершён</span>
-          <b>{percent}%</b>
-          <span>Правильно {right} из {order.length} · оценка {mark}</span>
-        </div>
-        <div className="btn-row">
-          <button className="btn" onClick={onNew}>Другой тест</button>
-          <button className="btn primary" onClick={restart}>Пройти заново</button>
-        </div>
-      </>
-    );
-  }
-
-  const q = order[i];
-  const answer = (k: number) => {
-    setChosen(k);
-    if (k === q.answer) setRight((r) => r + 1);
-  };
-  const next = () => {
-    setI(i + 1);
-    setChosen(null);
-  };
-
-  return (
-    <>
-      <div className="quiz-head">
-        <span>Вопрос {i + 1} из {order.length}</span>
-        <span>Верно: {right}</span>
-      </div>
-      <p className="quiz-q">{q.q}</p>
-      <div className="quiz-opts">
-        {q.options.map((o, k) => {
-          const state = chosen === null ? "" : k === q.answer ? "right" : k === chosen ? "wrong" : "";
-          return (
-            <button key={k} className={`quiz-opt ${state}`} disabled={chosen !== null} onClick={() => answer(k)}>
-              {state && <span className="mark">{state === "right" ? "верно" : "ваш ответ"}</span>}
-              {o}
-            </button>
-          );
-        })}
-      </div>
-      {chosen !== null && (
-        <>
-          {q.explain && <p className="note">{q.explain}</p>}
-          <button className="btn primary" onClick={next}>{i === order.length - 1 ? "Результат" : "Дальше"}</button>
-        </>
-      )}
     </>
   );
 }

@@ -253,6 +253,22 @@ button { cursor: pointer; }
 .pv-glass::after { background: rgba(255,255,255,.65); border: 1px solid rgba(255,255,255,.9); border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,.06); }
 .seg { display: grid; grid-template-columns: repeat(var(--n, 3), 1fr); padding: 2px; gap: 2px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); }
 .seg button { min-height: 32px; border: 0; border-radius: calc(var(--r-sm) - 2px); background: none; color: var(--muted); font: 500 13px var(--f-body); transition-property: background-color, color; transition-duration: 150ms; }
+.study-mode { width: min(260px, 100%); justify-self: center; align-self: center; flex: none; }
+.study-mode button { min-height: 28px; font-size: 12.5px; }
+.type-card { position: absolute; inset: 0; }
+.type-card.is-good { border-color: var(--good); } .type-card.is-hard { border-color: var(--hard); } .type-card.is-again { border-color: var(--again); }
+.type-result { display: grid; gap: 4px; justify-items: center; margin-top: 6px; }
+.type-result b { font-weight: 600; font-size: 14px; }
+.type-result b.good { color: var(--good); } .type-result b.hard { color: var(--hard); } .type-result b.again { color: var(--again); }
+.type-given { font-size: 13px; color: var(--muted); } .type-given s { color: var(--again); text-decoration-thickness: 1px; }
+.type-expect { font: 600 20px var(--f-body); color: var(--ink); }
+.type-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; flex: none; }
+.type-form input { min-height: 50px; padding: 10px 14px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--card); font-size: 16px; outline: none; }
+.type-form input:focus { border-color: var(--ink); box-shadow: 0 0 0 3px var(--accent-soft); }
+.type-form input[readonly] { color: var(--muted); }
+.type-form .btn { min-height: 50px; padding: 0 18px; white-space: nowrap; }
+.type-form .btn small { font-weight: 400; opacity: .75; }
+.type-extra { display: flex; justify-content: center; min-height: 32px; flex: none; }
 .seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); }
 .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
 .sw { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); position: relative; padding: 0; transition: transform .15s; }

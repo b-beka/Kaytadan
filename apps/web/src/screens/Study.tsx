@@ -5,6 +5,7 @@ import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
 import { playWord, plural, useUi } from "../lib/ui";
 import { IconEdit, IconHelp, IconSpeak, IconUndo } from "../components/Icons";
 import { Sheet } from "../components/Sheet";
+import { TypeCard, typePair } from "./TypeCard";
 import { mediaUrl } from "../lib/media";
 
 /** Resolves a card picture ("media:<hash>") to a displayable URL. */
@@ -27,7 +28,10 @@ const GRADES = [
   { k: "easy", n: "Легко", dir: "↑" },
 ] as const;
 const STATE_LABEL = { new: "Новое слово", learn: "Изучается", rev: "Повторение" } as const;
+const SUBJECT_LABEL = { new: "Новая карточка", learn: "Изучается", rev: "Повторение" } as const;
 const HINT_KEY = "kaytadan-hint";
+const MODE_KEY = "kaytadan-mode";
+type Mode = "cards" | "type";
 
 interface Props {
   deck: Deck | undefined;
@@ -49,6 +53,21 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }
       return true;
     }
   });
+  const [mode, setModeState] = useState<Mode>(() => {
+    try {
+      return localStorage.getItem(MODE_KEY) === "type" ? "type" : "cards";
+    } catch {
+      return "cards";
+    }
+  });
+  const setMode = (m: Mode) => {
+    setModeState(m);
+    try {
+      localStorage.setItem(MODE_KEY, m);
+    } catch {
+      /* ignore */
+    }
+  };
   const deckId = deck?.id;
   const dayStart = startOfDay(now);
 
@@ -81,6 +100,10 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }
   const doneToday = today?.length ?? 0;
   const progress = doneToday + queue.length ? doneToday / (doneToday + queue.length) : 0;
   const current = queue[0];
+  const subject = deck.kind === "subject";
+  const labels = subject ? SUBJECT_LABEL : STATE_LABEL;
+  // a card without an answer cannot be checked: it is shown as a normal flash card
+  const typing = mode === "type" && !!current && !!typePair(current, prefs.reverse).expect;
 
   const undo = async (u?: AnswerUndo) => {
     const target = u ?? undos[undos.length - 1];
@@ -137,8 +160,23 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }
       <div className="progress" role="progressbar" aria-label="Прогресс за сегодня" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
         <i style={{ width: `${progress * 100}%` }} />
       </div>
+      <div className="seg study-mode" role="group" aria-label="Как отвечать" style={{ ["--n" as string]: 2 }}>
+        <button aria-pressed={mode === "cards"} onClick={() => setMode("cards")}>Карточки</button>
+        <button aria-pressed={mode === "type"} onClick={() => setMode("type")}>Письменно</button>
+      </div>
 
-      {current ? (
+      {current && typing ? (
+        <TypeCard
+          key={current.id + ":" + current.reps}
+          card={current}
+          lang={lang}
+          reverse={prefs.reverse}
+          subject={subject}
+          stateLabel={labels[current.state]}
+          onAnswer={(g) => onAnswer(current, g)}
+          onEdit={() => onEdit(current)}
+        />
+      ) : current ? (
         <StudyCard
           key={current.id + ":" + current.reps}
           card={current}
@@ -146,6 +184,8 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }
           lang={lang}
           reverse={prefs.reverse}
           autoAudio={prefs.autoAudio}
+          subject={subject}
+          stateLabel={labels[current.state]}
           onAnswer={(g) => onAnswer(current, g)}
           onUndo={() => undo()}
           onEdit={() => onEdit(current)}
@@ -157,7 +197,8 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks }
       )}
       <Sheet open={hint} title="Как учиться" onClose={closeHint}>
         <ol className="intro">
-          <li><b>Нажмите на карточку</b>, чтобы увидеть перевод. Нажмите ещё раз, чтобы вернуться к слову.</li>
+          <li><b>Нажмите на карточку</b>, чтобы увидеть перевод или ответ. Нажмите ещё раз, чтобы вернуться.</li>
+          <li><b>«Письменно»</b> (переключатель над карточкой): напечатайте ответ, приложение само проверит и поставит оценку.</li>
           <li>
             <b>Оцените, насколько легко вспомнили:</b> кнопками под карточкой или смахиванием.
             <span className="intro-dirs">
@@ -220,12 +261,14 @@ interface CardProps {
   lang: string;
   reverse: boolean;
   autoAudio: boolean;
+  subject: boolean;
+  stateLabel: string;
   onAnswer: (g: Grade) => void;
   onUndo: () => void;
   onEdit: () => void;
 }
 
-function StudyCard({ card, ghosts, lang, reverse, autoAudio, onAnswer, onUndo, onEdit }: CardProps) {
+function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel, onAnswer, onUndo, onEdit }: CardProps) {
   const { haptic } = useUi();
   const [flipped, setFlipped] = useState(false);
   const swipeRef = useRef<HTMLDivElement>(null);
@@ -372,7 +415,7 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, onAnswer, onUndo, o
           <div className={`flip ${flipped ? "on" : ""}`}>
             <div className="face front" inert={flipped}>
               <div className="face-top">
-                <span className="state"><i className={`dot ${card.state}`} />{STATE_LABEL[card.state]}</span>
+                <span className="state"><i className={`dot ${card.state}`} />{stateLabel}</span>
                 {speakBtn}
               </div>
               <div className="face-mid">
@@ -401,14 +444,14 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, onAnswer, onUndo, o
                 {showTr ? <div className="word">{card.word}</div> : <div className="word-sm">{card.word}</div>}
                 {showTr && card.ipa && <div className="ipa">{card.ipa}</div>}
                 {!showTr && (
-                  <div className={`tr ${card.translation ? "" : "empty"}`}>{card.translation ?? "Перевода пока нет"}</div>
+                  <div className={`tr ${card.translation ? "" : "empty"}`}>{card.translation ?? (subject ? "Ответа пока нет" : "Перевода пока нет")}</div>
                 )}
                 {card.image && <CardImage refId={card.image} />}
                 {card.example && <p className="ex">{card.example}</p>}
                 {card.falseFriend && <span className="ff">{card.falseFriend}</span>}
                 {card.note && <p className="ex" style={{ fontStyle: "normal" }}>{card.note}</p>}
               </div>
-              <span className="face-hint">{card.translation ? "" : "Добавьте перевод через «Изменить»"}</span>
+              <span className="face-hint">{card.translation ? "" : subject ? "Добавьте ответ через «Изменить»" : "Добавьте перевод через «Изменить»"}</span>
             </div>
           </div>
         </div>

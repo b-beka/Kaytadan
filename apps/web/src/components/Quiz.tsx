@@ -1,0 +1,159 @@
+import { useEffect, useRef, useState } from "react";
+import { checkAnswer, shuffle, type Verdict } from "@kaytadan/core";
+
+export interface ChoiceQuestion { q: string; options: string[]; answer: number; explain?: string }
+export interface TypedQuestion { q: string; a: string; explain?: string }
+interface Miss { q: string; right: string; given: string }
+
+/** Percent of right answers and a mark on the 5-point scale: 90%+ → 5, 75%+ → 4, 50%+ → 3, otherwise 2. */
+export function grade(right: number, total: number): { percent: number; mark: number } {
+  const percent = total ? Math.round((right / total) * 100) : 0;
+  return { percent, mark: percent >= 90 ? 5 : percent >= 75 ? 4 : percent >= 50 ? 3 : 2 };
+}
+
+function Score({ right, total, misses, onNew, onRestart, newLabel }: { right: number; total: number; misses: Miss[]; onNew: () => void; onRestart: () => void; newLabel: string }) {
+  const { percent, mark } = grade(right, total);
+  return (
+    <>
+      <div className="quiz-score">
+        <span>Тест завершён</span>
+        <b>{percent}%</b>
+        <span>Правильно {right} из {total} · оценка {mark}</span>
+      </div>
+      {misses.length > 0 && (
+        <div>
+          <div className="label" style={{ marginBottom: 6 }}>Ошибки — их стоит повторить</div>
+          <div className="list doc-cards">
+            {misses.map((m, i) => (
+              <div className="item" key={i}>
+                <b>{m.q}</b> — {m.right}
+                {m.given && <small>Ваш ответ: {m.given}</small>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="btn-row">
+        <button className="btn" onClick={onNew}>{newLabel}</button>
+        <button className="btn primary" onClick={onRestart}>Пройти заново</button>
+      </div>
+    </>
+  );
+}
+
+/** Multiple choice; questions and their options are shuffled on every run. */
+export function Quiz({ questions, onNew, newLabel = "Другой тест" }: { questions: ChoiceQuestion[]; onNew: () => void; newLabel?: string }) {
+  const mix = () =>
+    shuffle(questions).map((q) => {
+      const order = shuffle(q.options.map((_, k) => k));
+      return { ...q, options: order.map((k) => q.options[k]), answer: order.indexOf(q.answer) };
+    });
+  const [order, setOrder] = useState(mix);
+  const [i, setI] = useState(0);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [misses, setMisses] = useState<Miss[]>([]);
+
+  const restart = () => {
+    setOrder(mix());
+    setI(0);
+    setChosen(null);
+    setMisses([]);
+  };
+  if (i >= order.length) return <Score right={order.length - misses.length} total={order.length} misses={misses} onNew={onNew} onRestart={restart} newLabel={newLabel} />;
+
+  const q = order[i];
+  const answer = (k: number) => {
+    setChosen(k);
+    if (k !== q.answer) setMisses((m) => [...m, { q: q.q, right: q.options[q.answer], given: q.options[k] }]);
+  };
+  const next = () => {
+    setI(i + 1);
+    setChosen(null);
+  };
+  return (
+    <>
+      <div className="quiz-head">
+        <span>Вопрос {i + 1} из {order.length}</span>
+        <span>Ошибок: {misses.length}</span>
+      </div>
+      <p className="quiz-q">{q.q}</p>
+      <div className="quiz-opts">
+        {q.options.map((o, k) => {
+          const state = chosen === null ? "" : k === q.answer ? "right" : k === chosen ? "wrong" : "";
+          return (
+            <button key={k} className={`quiz-opt ${state}`} disabled={chosen !== null} onClick={() => answer(k)}>
+              {state && <span className="mark">{state === "right" ? "верно" : "ваш ответ"}</span>}
+              {o}
+            </button>
+          );
+        })}
+      </div>
+      {chosen !== null && (
+        <>
+          {q.explain && <p className="note">{q.explain}</p>}
+          <button className="btn primary" onClick={next}>{i === order.length - 1 ? "Результат" : "Дальше"}</button>
+        </>
+      )}
+    </>
+  );
+}
+
+const VERDICT: Record<Verdict, [string, string]> = { right: ["Верно", "good"], close: ["Верно, но с опечаткой", "hard"], wrong: ["Неверно", "again"] };
+
+/** Written test: the answer is typed and checked; a small typo still counts. */
+export function TypedQuiz({ items, onNew, newLabel = "Другой тест" }: { items: TypedQuestion[]; onNew: () => void; newLabel?: string }) {
+  const [order, setOrder] = useState(() => shuffle(items));
+  const [i, setI] = useState(0);
+  const [given, setGiven] = useState("");
+  const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [misses, setMisses] = useState<Miss[]>([]);
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    input.current?.focus({ preventScroll: true });
+  }, [i]);
+
+  const restart = () => {
+    setOrder(shuffle(items));
+    setI(0);
+    setGiven("");
+    setVerdict(null);
+    setMisses([]);
+  };
+  if (i >= order.length) return <Score right={order.length - misses.length} total={order.length} misses={misses} onNew={onNew} onRestart={restart} newLabel={newLabel} />;
+
+  const q = order[i];
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (verdict) {
+      setI(i + 1);
+      setGiven("");
+      setVerdict(null);
+      return;
+    }
+    if (!given.trim()) return;
+    const v = checkAnswer(given, q.a);
+    setVerdict(v);
+    if (v === "wrong") setMisses((m) => [...m, { q: q.q, right: q.a, given: given.trim() }]);
+  };
+  return (
+    <>
+      <div className="quiz-head">
+        <span>Вопрос {i + 1} из {order.length}</span>
+        <span>Ошибок: {misses.length}</span>
+      </div>
+      <p className="quiz-q">{q.q}</p>
+      <form className="type-form" onSubmit={submit}>
+        <input ref={input} value={given} onChange={(e) => setGiven(e.target.value)} readOnly={!!verdict} placeholder="Ваш ответ" aria-label="Ваш ответ" autoComplete="off" autoCapitalize="off" spellCheck={false} />
+        <button type="submit" className="btn primary">{verdict ? (i === order.length - 1 ? "Результат" : "Дальше") : "Ответить"}</button>
+      </form>
+      {verdict && (
+        <div className="type-result" role="status" style={{ justifyItems: "start" }}>
+          <b className={VERDICT[verdict][1]}>{VERDICT[verdict][0]}</b>
+          {verdict !== "right" && <span>Правильно: <b>{q.a}</b></span>}
+          {q.explain && <p className="note" style={{ margin: 0 }}>{q.explain}</p>}
+        </div>
+      )}
+    </>
+  );
+}

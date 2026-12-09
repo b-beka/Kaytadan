@@ -22,6 +22,19 @@ const KAZAKH: WordInput[] = [
   { word: "достық", pos: "сущ.", translation: "дружба", example: "Достық — үлкен байлық." },
 ];
 
+const HISTORY: WordInput[] = [
+  { word: "Образование Казахского ханства", translation: "1465", example: "Ханство основали Керей и Жанибек." },
+  { word: "Начало «Актабан шубырынды» (Годы великого бедствия)", translation: "1723", example: "Массовое бедствие казахов после нашествия джунгар." },
+  { word: "Младший жуз принял подданство России", translation: "1731", example: "Присягу принял хан Абулхаир." },
+  { word: "Национально-освободительное восстание в Казахстане", translation: "1916", example: "Поводом стал указ о мобилизации на тыловые работы." },
+  { word: "Декабрьские события (Желтоқсан) в Алма-Ате", translation: "1986", example: "Выступления молодёжи 16–18 декабря." },
+  { word: "Закрытие Семипалатинского ядерного полигона", translation: "29 августа 1991", example: "Полигон работал с 1949 года." },
+  { word: "День независимости Республики Казахстан", translation: "16 декабря 1991", example: "Принят закон о государственной независимости." },
+  { word: "Введение национальной валюты — тенге", translation: "1993", example: "Тенге введён 15 ноября 1993 года." },
+  { word: "Принятие действующей Конституции Казахстана", translation: "1995", example: "Принята на референдуме 30 августа 1995 года." },
+  { word: "Перенос столицы из Алматы в Акмолу", translation: "1997", example: "В 1998 году Акмола переименована в Астану." },
+];
+
 /**
  * Example decks have fixed ids, so every device creates the same records and sync merges them
  * instead of showing two copies after signing in on a second device.
@@ -29,14 +42,17 @@ const KAZAKH: WordInput[] = [
 const EXAMPLES = [
   { id: "seed-en", name: "English B2 · пример", lang: "en-US", words: ENGLISH },
   { id: "seed-kk", name: "Қазақша · пример", lang: "kk-KZ", words: KAZAKH },
+  { id: "seed-hist", name: "История Казахстана · даты", lang: "ru-RU", kind: "subject" as const, words: HISTORY },
 ];
+const exampleDeck = (e: (typeof EXAMPLES)[number], at: number) => ({ id: e.id, name: e.name, lang: e.lang, ...(e.kind ? { kind: e.kind } : {}), createdAt: at, updatedAt: at });
+const exampleCards = (e: (typeof EXAMPLES)[number], at: number) => e.words.map((w, i) => ({ ...makeCard(e.id, w, at + i), id: `${e.id}-${i}` }));
 
 /** Adds example decks on the very first launch. */
 export async function seedIfFirstRun(): Promise<string | null> {
-  if (await db.kv.get("seeded")) return null;
   const now = Date.now();
-  const decks = EXAMPLES.map((e, i) => ({ id: e.id, name: e.name, lang: e.lang, createdAt: now + i, updatedAt: now + i }));
-  const cards = EXAMPLES.flatMap((e) => e.words.map((w, i) => ({ ...makeCard(e.id, w, now + i), id: `${e.id}-${i}` })));
+  if (await db.kv.get("seeded")) return addLaterExamples();
+  const decks = EXAMPLES.map((e, i) => exampleDeck(e, now + i));
+  const cards = EXAMPLES.flatMap((e) => exampleCards(e, now));
   await db.transaction("rw", db.decks, db.cards, db.kv, async () => {
     // bulkPut: if sync already brought these examples from another device, keep one copy
     if ((await db.decks.where("id").anyOf(decks.map((d) => d.id)).count()) === 0) {
@@ -47,8 +63,28 @@ export async function seedIfFirstRun(): Promise<string | null> {
     // remembered exactly, so sync can tell untouched examples from words the user added
     await db.kv.put({ key: "seed.decks", value: decks.map((d) => d.id) });
     await db.kv.put({ key: "seed.cards", value: cards.map((c) => c.id) });
+    await db.kv.put({ key: "seed.history", value: true });
   });
   return decks[0].id;
+}
+
+/** Example decks added in later versions reach people who installed the app before, once. */
+async function addLaterExamples(): Promise<null> {
+  if (await db.kv.get("seed.history")) return null;
+  const ex = EXAMPLES.find((e) => e.id === "seed-hist")!;
+  const now = Date.now();
+  await db.transaction("rw", db.decks, db.cards, db.kv, async () => {
+    if (!(await db.decks.get(ex.id))) {
+      const cards = exampleCards(ex, now);
+      await db.decks.put(exampleDeck(ex, now));
+      await db.cards.bulkPut(cards);
+      const ids = async (key: string) => ((await db.kv.get(key))?.value as string[] | undefined) ?? [];
+      await db.kv.put({ key: "seed.decks", value: [...(await ids("seed.decks")), ex.id] });
+      await db.kv.put({ key: "seed.cards", value: [...(await ids("seed.cards")), ...cards.map((c) => c.id)] });
+    }
+    await db.kv.put({ key: "seed.history", value: true });
+  });
+  return null;
 }
 
 /**

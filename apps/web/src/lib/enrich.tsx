@@ -17,6 +17,11 @@ const RETRY_FAILED_SOURCE_MS = 60 * 60_000;
 const RETRY_BAD_CARD_MS = 6 * 60 * 60_000;
 
 /** "en-US" → "en" */
+/** Subject decks (history, biology…) hold questions, not words: dictionaries have nothing to add. */
+async function subjectDecks(): Promise<Set<string>> {
+  return new Set((await db.decks.toArray()).filter((d) => d.kind === "subject").map((d) => d.id));
+}
+
 export const langCode = (l: string | undefined) => (l ?? "en").split("-")[0].toLowerCase();
 
 export async function lookupWord(word: string, lang: string, to: string, tr?: string): Promise<DictResult> {
@@ -52,7 +57,11 @@ export function EnrichProvider({ children }: { children: ReactNode }) {
   const retryAt = useRef(new Map<string, number>());
   const available = !!user && server === "online";
 
-  const waiting = useLiveQuery(() => db.cards.filter((c) => needsEnrichment(c, Date.now())).count(), []) ?? 0;
+  const waiting =
+    useLiveQuery(async () => {
+      const subj = await subjectDecks();
+      return db.cards.filter((c) => !subj.has(c.deckId) && needsEnrichment(c, Date.now())).count();
+    }, []) ?? 0;
   const open = useLiveQuery(() => db.suggestions.where("status").equals("open").toArray(), []) ?? [];
 
   useEffect(() => {
@@ -63,7 +72,8 @@ export function EnrichProvider({ children }: { children: ReactNode }) {
   const step = useCallback(async () => {
     if (busy.current || Date.now() < pauseUntil.current) return;
     const t = Date.now();
-    const card = await db.cards.filter((c) => needsEnrichment(c, t) && (retryAt.current.get(c.id) ?? 0) <= t).first();
+    const subj = await subjectDecks();
+    const card = await db.cards.filter((c) => !subj.has(c.deckId) && needsEnrichment(c, t) && (retryAt.current.get(c.id) ?? 0) <= t).first();
     if (!card) return;
     busy.current = true;
     setWorking(card.word);

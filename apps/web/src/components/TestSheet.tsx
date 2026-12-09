@@ -1,0 +1,149 @@
+import { useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { normalizeAnswer, pickDistractors, shuffle, type Deck } from "@kaytadan/core";
+import { api, ApiError } from "../lib/api";
+import { useAccount } from "../lib/account";
+import { langCode } from "../lib/enrich";
+import { db } from "../lib/db";
+import { useUi } from "../lib/ui";
+import { Sheet } from "./Sheet";
+import { Quiz, TypedQuiz, type ChoiceQuestion, type TypedQuestion } from "./Quiz";
+
+interface Props {
+  open: boolean;
+  decks: Deck[];
+  defaultDeckId?: string;
+  onClose: () => void;
+  onLogin: () => void;
+}
+
+type Run = { kind: "choice"; questions: ChoiceQuestion[] } | { kind: "type"; items: TypedQuestion[] };
+
+export function TestSheet({ open, decks, defaultDeckId, onClose, onLogin }: Props) {
+  return (
+    <Sheet open={open} title="Тест по колоде" onClose={onClose}>
+      {open && <TestForm decks={decks} defaultDeckId={defaultDeckId} onLogin={onLogin} />}
+    </Sheet>
+  );
+}
+
+/** A test from the user's own cards: the question is the front, the answer is the back. */
+function TestForm({ decks, defaultDeckId, onLogin }: Omit<Props, "open" | "onClose">) {
+  const { prefs } = useUi();
+  const { server, user } = useAccount();
+  const [deckId, setDeckId] = useState(defaultDeckId ?? decks[0]?.id ?? "");
+  const [count, setCount] = useState(10);
+  const [format, setFormat] = useState<"choice" | "type">("choice");
+  const [source, setSource] = useState<"deck" | "ai">("deck");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [run, setRun] = useState<Run | null>(null);
+
+  const cards = useLiveQuery(
+    () => (deckId ? db.cards.where("deckId").equals(deckId).filter((c) => !c.deleted && !!c.translation?.trim()).toArray() : []),
+    [deckId],
+  ) ?? [];
+  const answers = new Set(cards.map((c) => normalizeAnswer(c.translation!))).size;
+  const aiReady = server === "online" && !!user;
+
+  if (run?.kind === "choice") return <Quiz questions={run.questions} onNew={() => setRun(null)} newLabel="Настроить тест" />;
+  if (run?.kind === "type") return <TypedQuiz items={run.items} onNew={() => setRun(null)} newLabel="Настроить тест" />;
+
+  const tooFew = cards.length < 2;
+  const deckOptionsLow = format === "choice" && source === "deck" && answers < 4;
+
+  const start = async () => {
+    setError("");
+    const picked = shuffle(cards).slice(0, count || cards.length);
+    if (format === "type") {
+      setRun({ kind: "type", items: picked.map((c) => ({ q: c.word, a: c.translation!, explain: c.example })) });
+      return;
+    }
+    let ai: string[][] = [];
+    if (source === "ai") {
+      setBusy(true);
+      try {
+        const items = picked.map((c) => ({ q: c.word.slice(0, 500), a: c.translation!.slice(0, 500) }));
+        ai = (await api<{ options: string[][] }>("/api/ai/options", { body: { items, lang: langCode(prefs.nativeLang) } })).options;
+      } catch (e) {
+        setError(e instanceof ApiError ? e.message : "Не получилось, попробуйте ещё раз");
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
+    const pool = cards.map((c) => c.translation!);
+    const questions = picked.map((c, i) => {
+      const right = c.translation!;
+      // where the AI failed for a question, its options come from the deck
+      const wrong = ai[i]?.length ? ai[i] : pickDistractors(right, pool);
+      const options = shuffle([right, ...wrong]);
+      return { q: c.word, options, answer: options.indexOf(right), explain: c.example };
+    });
+    setRun({ kind: "choice", questions });
+  };
+
+  return (
+    <>
+      <div className="field">
+        <label htmlFor="t-deck">Колода</label>
+        <select id="t-deck" value={deckId} onChange={(e) => setDeckId(e.target.value)}>
+          {decks.map((d) => (
+            <option key={d.id} value={d.id}>{d.name}</option>
+          ))}
+        </select>
+      </div>
+      <div className="field">
+        <span className="label">Как отвечать</span>
+        <div className="seg" role="group" aria-label="Как отвечать" style={{ ["--n" as string]: 2 }}>
+          <button aria-pressed={format === "choice"} onClick={() => setFormat("choice")}>Выбрать вариант</button>
+          <button aria-pressed={format === "type"} onClick={() => setFormat("type")}>Написать</button>
+        </div>
+      </div>
+      {format === "choice" && (
+        <div className="field">
+          <span className="label">Неверные варианты</span>
+          <div className="seg" role="group" aria-label="Неверные варианты" style={{ ["--n" as string]: 2 }}>
+            <button aria-pressed={source === "deck"} onClick={() => setSource("deck")}>Из других ответов</button>
+            <button aria-pressed={source === "ai"} onClick={() => setSource("ai")}>Придумает ИИ</button>
+          </div>
+          <small className="note">
+            {source === "deck"
+              ? "Варианты берутся из других карточек колоды и перемешиваются."
+              : "ИИ придумает правдоподобные неверные ответы, угадать будет труднее."}
+          </small>
+        </div>
+      )}
+      <div className="field">
+        <label htmlFor="t-count">Сколько вопросов</label>
+        <select id="t-count" value={count} onChange={(e) => setCount(Number(e.target.value))}>
+          {[5, 10, 20].map((n) => (
+            <option key={n} value={n}>{n}</option>
+          ))}
+          <option value={0}>Все ({cards.length})</option>
+        </select>
+      </div>
+
+      {tooFew ? (
+        <p className="note">В колоде нужно хотя бы 2 карточки с ответом. Свои вопросы добавляются кнопкой «+»: вопрос — на лицевой стороне, ответ — на обороте.</p>
+      ) : deckOptionsLow ? (
+        <p className="note">Для вариантов из колоды нужно хотя бы 4 разных ответа. Выберите «Придумает ИИ» или «Написать».</p>
+      ) : format === "choice" && source === "ai" && !aiReady ? (
+        server === "online" ? (
+          <>
+            <p className="note">Чтобы ИИ придумал варианты, войдите в аккаунт.</p>
+            <button className="btn" onClick={onLogin}>Войти</button>
+          </>
+        ) : (
+          <p className="note">ИИ работает через ваш сервер, а он сейчас недоступен. Выберите «Из других ответов» или «Написать».</p>
+        )
+      ) : (
+        <button className="btn primary" style={{ minHeight: 50 }} onClick={start} disabled={busy}>
+          {busy ? "ИИ придумывает варианты…" : "Начать тест"}
+        </button>
+      )}
+      {busy && <p className="note">Обычно это занимает 10–40 секунд.</p>}
+      {error && <p className="note" role="alert" style={{ color: "var(--again)" }}>{error}</p>}
+    </>
+  );
+}

@@ -8,3 +8,4 @@ export * from "./sync.ts";
 export * from "./clock.ts";
 export * from "./enrich.ts";
 export * from "./anki.ts";
+export * from "./answer.ts";

@@ -29,7 +29,12 @@ export function DeckSheet({ open, deck, onClose, onCreated }: Props) {
 function DeckForm({ deck, onClose, onCreated }: Omit<Props, "open">) {
   const { toast } = useUi();
   const [name, setName] = useState(deck?.name ?? "");
+  const [subject, setSubject] = useState(deck?.kind === "subject");
   const [lang, setLang] = useState(deck?.lang ?? "en-US");
+  const pickKind = (s: boolean) => {
+    setSubject(s);
+    if (!deck) setLang(s ? "ru-RU" : "en-US");
+  };
 
   const archive = async () => {
     if (!deck) return;
@@ -53,11 +58,11 @@ function DeckForm({ deck, onClose, onCreated }: Omit<Props, "open">) {
     if (!n) return toast("Введите название");
     const now = stamp();
     if (deck) {
-      await db.decks.update(deck.id, { name: n, lang, updatedAt: now });
+      await db.decks.update(deck.id, { name: n, lang, kind: subject ? "subject" : undefined, updatedAt: now });
       toast("Колода сохранена");
     } else {
       const id = uid();
-      await db.decks.add({ id, name: n, lang, createdAt: now, updatedAt: now });
+      await db.decks.add({ id, name: n, lang, ...(subject ? { kind: "subject" as const } : {}), createdAt: now, updatedAt: now });
       toast(`Колода «${n}» создана`);
       onCreated?.(id);
     }
@@ -68,10 +73,18 @@ function DeckForm({ deck, onClose, onCreated }: Omit<Props, "open">) {
     <form style={{ display: "grid", gap: 12 }} onSubmit={save}>
       <div className="field">
         <label htmlFor="d-name">Название</label>
-        <input id="d-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.deckName} autoFocus autoComplete="off" placeholder="например, IELTS · глаголы" />
+        <input id="d-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.deckName} autoFocus autoComplete="off" placeholder={subject ? "например, История · даты" : "например, IELTS · глаголы"} />
       </div>
       <div className="field">
-        <label htmlFor="d-lang">Язык слов (для озвучки)</label>
+        <span className="label">Что учим</span>
+        <div className="seg" role="group" aria-label="Что учим" style={{ ["--n" as string]: 2 }}>
+          <button type="button" aria-pressed={!subject} onClick={() => pickKind(false)}>Язык</button>
+          <button type="button" aria-pressed={subject} onClick={() => pickKind(true)}>Предмет</button>
+        </div>
+        <small className="note">{subject ? "Карточки «вопрос — ответ»: даты, термины, формулы." : "Карточки «слово — перевод», с транскрипцией и словарём."}</small>
+      </div>
+      <div className="field">
+        <label htmlFor="d-lang">{subject ? "Язык озвучки" : "Язык слов (для озвучки)"}</label>
         <select id="d-lang" value={lang} onChange={(e) => setLang(e.target.value)}>
           {LANGS.map(([v, n]) => (
             <option key={v} value={v}>{n}</option>

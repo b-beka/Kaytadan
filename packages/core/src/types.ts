@@ -15,6 +15,8 @@ export interface Deck {
   name: string;
   /** speech language for the words, e.g. "en-US", "kk-KZ" */
   lang?: string;
+  /** "subject": history, biology… — cards are question/answer, no dictionary look-ups */
+  kind?: "subject";
   createdAt: number;
   updatedAt: number;
   archived?: boolean;

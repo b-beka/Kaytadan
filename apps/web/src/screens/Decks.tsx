@@ -4,7 +4,7 @@ import { startOfDay, type Card, type Deck } from "@kaytadan/core";
 import { db, updateDeck } from "../lib/db";
 import { plural, useUi } from "../lib/ui";
 import { useEnrich } from "../lib/enrich";
-import { IconDoc, IconDownload, IconMore, IconPlus, IconSearch } from "../components/Icons";
+import { IconDoc, IconDownload, IconMore, IconPlus, IconSearch, IconTest } from "../components/Icons";
 
 interface Props {
   onOpen: (deck: Deck) => void;
@@ -12,10 +12,11 @@ interface Props {
   onEditDeck: (deck: Deck) => void;
   onImport: () => void;
   onFromDoc: () => void;
+  onTest: () => void;
   onEnrich: () => void;
 }
 
-export function Decks({ onOpen, onNewDeck, onEditDeck, onImport, onFromDoc, onEnrich }: Props) {
+export function Decks({ onOpen, onNewDeck, onEditDeck, onImport, onFromDoc, onTest, onEnrich }: Props) {
   const { prefs } = useUi();
   const enrich = useEnrich();
   const enrichText = [
@@ -62,6 +63,9 @@ export function Decks({ onOpen, onNewDeck, onEditDeck, onImport, onFromDoc, onEn
       <div className="scr-head">
         <h2>Колоды</h2>
         <div className="acts">
+          <button className="icon-btn" onClick={onTest} aria-label="Тест по колоде" title="Тест по колоде">
+            <IconTest />
+          </button>
           <button className="icon-btn" onClick={onFromDoc} aria-label="Карточки и тест из документа" title="Из документа">
             <IconDoc />
           </button>
@@ -222,7 +226,7 @@ function DeckRow({ deck, stats, onOpen, onEdit }: {
         <Ring p={stats.progress} />
         <span>
           <b>{deck.name}</b>
-          <small className="num">{stats.total} {plural(stats.total, "слово", "слова", "слов")}</small>
+          <small className="num">{stats.total} {deck.kind === "subject" ? plural(stats.total, "карточка", "карточки", "карточек") : plural(stats.total, "слово", "слова", "слов")}</small>
         </span>
         <span className={`due num ${stats.due ? "" : "zero"}`} aria-label={`На сегодня: ${stats.due}`} title="Карточек на сегодня">{stats.due}</span>
         <button className="icon-btn row-more" onClick={(e) => { e.stopPropagation(); close(); onEdit(); }} aria-label={`Колода «${deck.name}»: изменить или удалить`} title="Изменить или удалить">

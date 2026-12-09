@@ -10,7 +10,7 @@ import { makeRepo, type User } from "./repo.ts";
 import { BusyError, dummyHash, hashPassword, safeEqual, verifyPassword } from "./crypto.ts";
 import { makeSync, MAX_RECORDS_PER_USER } from "./sync.ts";
 import { makeDict } from "./dict.ts";
-import { GenError, makeGenerator, MAX_TEXT_CHARS, type Kind } from "./generate.ts";
+import { GenError, makeGenerator, MAX_TEXT_CHARS, type Focus, type Kind, type OptionItem } from "./generate.ts";
 import { makeMedia, MEDIA_MAX_BYTES, MEDIA_TYPES, isHash } from "./media.ts";
 import { makePush, validTz, type PushSend, type PushSub } from "./push.ts";
 import { isValidRecord, SYNC_KINDS, type SyncChange } from "@kaytadan/core";
@@ -410,7 +410,7 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
     return gen.status();
   });
 
-  app.post<{ Body: { kind: Kind; text: string; count: number; lang: string } }>(
+  app.post<{ Body: { kind: Kind; text: string; count: number; lang: string; focus?: Focus } }>(
     "/api/ai/generate",
     {
       config: { rateLimit: { max: 6, timeWindow: "1 minute" } },
@@ -425,15 +425,41 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
             text: str(50, MAX_TEXT_CHARS * 2),
             count: { type: "integer", minimum: 3, maximum: 30 },
             lang: { type: "string", pattern: "^[a-z]{2,3}$" },
+            focus: { type: "string", enum: ["words", "terms", "dates"] },
           },
         },
       },
     },
     async (req) => {
       const u = needUser(req);
-      const { kind, text, count, lang } = req.body;
-      return gen.generate(u.id, kind, text, count, lang, now());
+      const { kind, text, count, lang, focus } = req.body;
+      return gen.generate(u.id, kind, text, count, lang, now(), focus);
     },
+  );
+
+  // wrong options for a test built from the user's own cards
+  app.post<{ Body: { items: OptionItem[]; lang: string } }>(
+    "/api/ai/options",
+    {
+      config: { rateLimit: { max: 6, timeWindow: "1 minute" } },
+      schema: {
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["items", "lang"],
+          properties: {
+            items: {
+              type: "array",
+              minItems: 1,
+              maxItems: 30,
+              items: { type: "object", additionalProperties: false, required: ["q", "a"], properties: { q: str(1, 500), a: str(1, 500) } },
+            },
+            lang: { type: "string", pattern: "^[a-z]{2,3}$" },
+          },
+        },
+      },
+    },
+    async (req) => gen.options(needUser(req).id, req.body.items, req.body.lang, now()),
   );
 
   /* ---------- Media ---------- */

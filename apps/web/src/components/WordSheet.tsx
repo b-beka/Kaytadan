@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Card, Deck } from "@kaytadan/core";
 import { db, editCard, makeCard, setCardDeleted, touchCard, type WordInput } from "../lib/db";
 import { useUi } from "../lib/ui";
@@ -37,12 +37,18 @@ function WordForm({ card, initialWord, decks, defaultDeckId, onClose }: Omit<Pro
       : { ...empty(), word: initialWord ?? "" },
   );
   const wordRef = useRef<HTMLInputElement>(null);
+  // opened from the app shortcut before the decks loaded: pick the current deck once they arrive
+  useEffect(() => {
+    if (!decks.length || decks.some((d) => d.id === deckId)) return;
+    setDeckId(decks.some((d) => d.id === defaultDeckId) ? defaultDeckId! : decks[0].id);
+  }, [decks, deckId, defaultDeckId]);
+  const subject = decks.find((d) => d.id === deckId)?.kind === "subject";
   const set = (k: keyof WordInput) => (e: React.ChangeEvent<HTMLInputElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   const save = async (more: boolean) => {
     if (!f.word.trim()) {
       wordRef.current?.focus();
-      toast("Введите слово");
+      toast(subject ? "Введите вопрос" : "Введите слово");
       return;
     }
     if (!deckId) {
@@ -117,14 +123,14 @@ function WordForm({ card, initialWord, decks, defaultDeckId, onClose }: Omit<Pro
         </div>
       )}
       <div className="field">
-        <label htmlFor="w-word">Слово</label>
-        <input id="w-word" ref={wordRef} value={f.word} onChange={set("word")} maxLength={LIMITS.word} autoComplete="off" autoFocus={!card} placeholder="например, serendipity" />
+        <label htmlFor="w-word">{subject ? "Вопрос" : "Слово"}</label>
+        <input id="w-word" ref={wordRef} value={f.word} onChange={set("word")} maxLength={LIMITS.word} autoComplete="off" autoFocus={!card} placeholder={subject ? "например, Основание Казахского ханства" : "например, serendipity"} />
       </div>
       <div className="field">
-        <label htmlFor="w-tr">Перевод</label>
-        <input id="w-tr" value={f.translation} onChange={set("translation")} maxLength={LIMITS.text} autoComplete="off" placeholder="можно добавить позже" />
+        <label htmlFor="w-tr">{subject ? "Ответ" : "Перевод"}</label>
+        <input id="w-tr" value={f.translation} onChange={set("translation")} maxLength={LIMITS.text} autoComplete="off" placeholder={subject ? "например, 1465" : "можно добавить позже"} />
       </div>
-      <div className="field-row">
+      {!subject && <div className="field-row">
         <div className="field">
           <label htmlFor="w-ipa">Транскрипция</label>
           <input id="w-ipa" value={f.ipa} onChange={set("ipa")} maxLength={200} autoComplete="off" placeholder="/ˌserənˈdɪpɪti/" />
@@ -133,16 +139,16 @@ function WordForm({ card, initialWord, decks, defaultDeckId, onClose }: Omit<Pro
           <label htmlFor="w-pos">Часть речи</label>
           <input id="w-pos" value={f.pos} onChange={set("pos")} maxLength={100} autoComplete="off" placeholder="сущ., глагол…" />
         </div>
-      </div>
+      </div>}
       <div className="field">
         <label htmlFor="w-ex">Пример</label>
-        <input id="w-ex" value={f.example} onChange={set("example")} maxLength={LIMITS.text} autoComplete="off" placeholder="предложение со словом" />
+        <input id="w-ex" value={f.example} onChange={set("example")} maxLength={LIMITS.text} autoComplete="off" placeholder={subject ? "пояснение или контекст" : "предложение со словом"} />
       </div>
       <div className="field">
         <label htmlFor="w-note">Заметка</label>
         <input id="w-note" value={f.note} onChange={set("note")} maxLength={LIMITS.text} autoComplete="off" placeholder="правило, ассоциация…" />
       </div>
-      {available ? (
+      {subject ? null : available ? (
         <button type="button" className="btn" style={{ minHeight: 42 }} onClick={fill} disabled={looking}>
           {looking ? "Ищем в словарях…" : "Заполнить пустые поля из словаря"}
         </button>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clean, DAILY_GENERATIONS_PER_USER, makeGenerator, pickJson } from "./generate.ts";
+import { clean, cleanOptions, DAILY_GENERATIONS_PER_USER, makeGenerator, pickJson } from "./generate.ts";
 
 const DOC = "Алгоритм — это конечная последовательность шагов. Переменная хранит значение. ".repeat(3);
 const reply = (content: unknown, status = 200) =>
@@ -64,5 +64,28 @@ describe("pickJson", () => {
   it("finds JSON inside prose and code fences", () => {
     expect(pickJson('Вот ответ: ```json {"cards":[]} ```')).toEqual({ cards: [] });
     expect(() => pickJson("нет json")).toThrow();
+  });
+});
+
+describe("options", () => {
+  const items = [{ q: "Основание Казахского ханства", a: "1465" }, { q: "Столица", a: "Астана" }];
+
+  it("keeps three distinct wrong answers that differ from the correct one", () => {
+    const out = cleanOptions({ items: [{ wrong: ["1456", "1465", "1500", "1500", "1731"] }, { wrong: ["Алматы"] }] }, items);
+    expect(out).toEqual([["1456", "1500", "1731"], []]);
+  });
+
+  it("asks the AI with the student's items and focus-specific prompts", async () => {
+    const sent: string[] = [];
+    const f = (async (_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)).messages[0].content);
+      const content = sent.length === 1 ? '{"items":[{"wrong":["1456","1500","1731"]},{"wrong":["Алматы","Шымкент","Караганда"]}]}' : '{"cards":[{"word":"Основание ханства","translation":"1465"}]}';
+      return new Response(JSON.stringify({ choices: [{ message: { content } }] }));
+    }) as unknown as typeof fetch;
+    const g = gen(f);
+    expect(await g.options("u1", items, "ru", 0)).toEqual({ options: [["1456", "1500", "1731"], ["Алматы", "Шымкент", "Караганда"]] });
+    expect(sent[0]).toContain("Основание Казахского ханства");
+    await g.generate("u1", "cards", DOC, 5, "ru", 0, "dates");
+    expect(sent[1]).toContain("important dates");
   });
 });
