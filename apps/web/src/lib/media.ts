@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { api } from "./api";
+import { api, serverFetch } from "./api";
 
 // Pictures and recordings stored on the device as blobs, referenced from cards as "media:<sha256>".
 // They are uploaded to the own server during sync and fetched on other devices when first shown.
@@ -59,7 +59,7 @@ async function resolve(id: string): Promise<string | undefined> {
   let row = await db.media.get(id);
   if (!row) {
     try {
-      const res = await fetch(`/api/media/${id}`, { credentials: "same-origin" });
+      const res = await serverFetch(`/api/media/${id}`, { credentials: "same-origin" });
       if (!res.ok) return undefined;
       const blob = await res.blob();
       row = { id, type: blob.type, blob, size: blob.size, uploaded: 1 };
@@ -80,7 +80,7 @@ export async function uploadPendingMedia(): Promise<void> {
     const need = new Set(missing);
     for (const m of batch) {
       if (need.has(m.id)) {
-        const res = await fetch(`/api/media/${m.id}`, { method: "PUT", credentials: "same-origin", headers: { "content-type": m.type }, body: m.blob });
+        const res = await serverFetch(`/api/media/${m.id}`, { method: "PUT", credentials: "same-origin", headers: { "content-type": m.type }, body: m.blob });
         if (res.status === 413) return; // account quota reached: stop, try again later
         if (!res.ok) continue;
       }

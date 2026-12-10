@@ -6,11 +6,28 @@ export class ApiError extends Error {
   }
 }
 
+const RETRY_MS = [300, 900, 2000];
+
+/**
+ * fetch to the own server. The site's host (Vercel) now and then fails to look up the server's address and answers 502
+ * with "X-Vercel-Error: DNS_HOSTNAME_…". Such a request never reached the server, so any method is safe to send again;
+ * other errors are not repeated.
+ */
+export async function serverFetch(path: string, init: RequestInit): Promise<Response> {
+  for (let i = 0; ; i++) {
+    const res = await fetch(path, init);
+    const lost = res.status === 502 && (res.headers.get("x-vercel-error") ?? "").startsWith("DNS_HOSTNAME");
+    const wait = RETRY_MS[i];
+    if (!lost || wait === undefined) return res;
+    await new Promise((r) => setTimeout(r, wait));
+  }
+}
+
 /** Calls the own server's API (same origin). Status 0 means the server could not be reached. */
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await serverFetch(path, {
       method: init.method ?? (init.body === undefined ? "GET" : "POST"),
       credentials: "same-origin",
       headers: init.body === undefined ? {} : { "content-type": "application/json" },
