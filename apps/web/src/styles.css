@@ -304,14 +304,14 @@ label.btn { text-align: center; }
 .heat-key i { width: 11px; height: 11px; border-radius: 3px; }
 .heat-key i:first-of-type { margin-left: 3px; }
 .heat-key i:last-of-type { margin-right: 3px; }
-.hard { display: grid; margin: -4px -14px 0; }
-.hard button { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
-.hard button + button { border-top: 1px solid var(--line); }
-.hard button:hover { background: var(--surface); }
-.hard b, .hard small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hard b { font-size: 15px; font-weight: 500; }
-.hard small, .hard .muted { font-size: 12.5px; }
-.hard small { color: var(--muted); }
+.weak-list { display: grid; margin: -4px -14px 0; }
+.weak-list button { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+.weak-list button + button { border-top: 1px solid var(--line); }
+.weak-list button:hover { background: var(--surface); }
+.weak-list b, .weak-list small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weak-list b { font-size: 15px; font-weight: 500; }
+.weak-list small, .weak-list .muted { font-size: 12.5px; }
+.weak-list small { color: var(--muted); }
 
 /* ===== Settings ===== */
 .group-title { display: block; margin: 22px 2px 8px; }

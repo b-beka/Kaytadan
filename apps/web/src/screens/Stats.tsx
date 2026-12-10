@@ -171,7 +171,7 @@ export function MyStats({ onEditCard, onPractice }: Props) {
         <h3>Трудные карточки <small>за 30 дней</small></h3>
         {hard.length ? (
           <>
-            <div className="hard">
+            <div className="weak-list">
               {hard.map(({ card, misses }) => (
                 <button key={card.id} onClick={() => onEditCard(card)}>
                   <span><b>{card.word}</b><small>{card.translation || "без перевода"}</small></span>
