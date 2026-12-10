@@ -1,10 +1,9 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { sessionMinutes, startOfDay, type DayLoad } from "@kaytadan/core";
+import { addDays, sessionMinutes, startOfDay, streaks, type DayLoad } from "@kaytadan/core";
 import { db } from "../lib/db";
 import { usePlan } from "../lib/plan";
 import { plural } from "../lib/ui";
 
-const DAY = 86_400_000;
 const WEEK = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
 
 /** "8 новых · 16 повторить" — only the parts that are there */
@@ -124,14 +123,13 @@ export function Today({ onStudy, onAdd, onTopics, onTest, onPractice, onStats }:
 function Week({ onStats }: { onStats: () => void }) {
   const days = useLiveQuery(async () => new Set((await db.reviews.filter((r) => !r.deleted).toArray()).map((r) => startOfDay(r.at))), []);
   const today = startOfDay(Date.now());
-  const monday = startOfDay(today - ((new Date(today).getDay() + 6) % 7) * DAY + DAY / 2);
-  let streak = 0;
-  if (days) for (let d = days.has(today) ? today : startOfDay(today - DAY / 2); days.has(d); d = startOfDay(d - DAY / 2)) streak++;
+  const monday = addDays(today, -((new Date(today).getDay() + 6) % 7));
+  const streak = days ? streaks(days, today).current : 0;
   return (
     <button className="banner week" onClick={onStats}>
       <span className="week-days">
         {WEEK.map((w, i) => {
-          const d = startOfDay(monday + i * DAY + DAY / 2);
+          const d = addDays(monday, i);
           const on = !!days?.has(d);
           return (
             <span key={w} className={`${on ? "on" : ""} ${d === today ? "now" : ""}`} aria-label={`${w}: ${on ? "занимались" : d > today ? "впереди" : "без занятий"}`}>

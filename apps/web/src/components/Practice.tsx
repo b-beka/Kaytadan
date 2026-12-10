@@ -22,18 +22,20 @@ const MODES: { id: Mode; title: string; text: string; words?: boolean }[] = [
 ];
 const COUNTS = [10, 20, 0] as const;
 
-interface Props { open: boolean; decks: Deck[]; defaultDeckId?: string; startMode?: Mode | null; onClose: () => void; onTest: () => void }
+interface Props { open: boolean; decks: Deck[]; defaultDeckId?: string; startMode?: Mode | null; /** go over exactly these cards, whatever topic they are in */ startItems?: PracticeItem[]; onClose: () => void; onTest: () => void }
 
 /** Extra ways to go over a deck. None of them changes when cards come up on the study screen. */
-export function PracticeSheet({ open, decks, defaultDeckId, startMode, onClose, onTest }: Props) {
-  const [run, setRun] = useState<{ mode: Mode; items: PracticeItem[]; lang: string } | null>(null);
+export function PracticeSheet({ open, decks, defaultDeckId, startMode, startItems, onClose, onTest }: Props) {
+  const { prefs } = useUi();
+  const [run, setRun] = useState<{ mode: Mode; items: PracticeItem[]; lang: string; title?: string } | null>(null);
   // a mode asked for from outside opens once; "Другой режим" then shows the list
   const [auto, setAuto] = useState<Mode | null>(null);
   useEffect(() => {
     if (!open) setRun(null);
+    else if (startItems) setRun({ mode: "cram", items: shuffle(startItems), lang: prefs.speechLang, title: "Трудные карточки" });
     else setAuto(startMode ?? null);
-  }, [open, startMode]);
-  const title = run ? MODES.find((m) => m.id === run.mode)!.title : "Тренировки";
+  }, [open, startMode, startItems]);
+  const title = run ? run.title ?? MODES.find((m) => m.id === run.mode)!.title : "Тренировки";
   return (
     <Sheet open={open} title={title} onClose={onClose}>
       {open && !run && <Menu decks={decks} defaultDeckId={defaultDeckId} startMode={auto} onStart={(r) => { setAuto(null); setRun(r); }} onTest={onTest} />}
@@ -228,7 +230,7 @@ function Cram({ items, lang, onDone }: ModeProps) {
         </div>
       ) : (
         <div className="btn-row">
-          <button className="btn with-icon" onClick={() => playWord(cur.q, lang, cur.audioUrl)}><IconSpeak /> Произнести</button>
+          <button className="btn with-icon" onClick={() => playWord(cur.q, cur.lang ?? lang, cur.audioUrl)}><IconSpeak /> Произнести</button>
           <button className="btn primary" onClick={() => setFlip(true)}>Показать ответ</button>
         </div>
       )}

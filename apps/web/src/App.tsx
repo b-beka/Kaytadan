@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import type { Card, Deck } from "@kaytadan/core";
+import type { Card, Deck, PracticeItem } from "@kaytadan/core";
 import { db } from "./lib/db";
 import { useUi } from "./lib/ui";
 import { Study } from "./screens/Study";
@@ -84,7 +84,7 @@ export function App() {
   const [auth, setAuth] = useState<AuthRequest | null>(null);
   const [enrichOpen, setEnrichOpen] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
-  const [practice, setPractice] = useState<{ mode: Mode | null } | null>(null);
+  const [practice, setPractice] = useState<{ mode: Mode | null; items?: PracticeItem[] } | null>(null);
 
   // Links from the admin: #invite=CODE opens registration, #reset=TOKEN opens the new-password form.
   // The secret is after "#", so it never reaches the server; we also remove it from the address bar.
@@ -255,7 +255,7 @@ export function App() {
         ) : tab === "together" ? (
           <Together onLogin={login} onStudy={study} />
         ) : (
-          <Me page={view.page} onPage={(page) => openPage({ tab: "me", page })} onBack={back} onAuth={(mode) => setAuth({ mode })} />
+          <Me page={view.page} onPage={(page) => openPage({ tab: "me", page })} onBack={back} onAuth={(mode) => setAuth({ mode })} onEditCard={(card) => setWordSheet({ card })} onPractice={(items) => setPractice({ mode: null, items })} />
         )}
       </main>
 
@@ -282,7 +282,7 @@ export function App() {
       />
       <AuthSheet request={auth} onClose={() => setAuth(null)} />
       <EnrichSheet open={enrichOpen} onClose={() => setEnrichOpen(false)} />
-      <PracticeSheet open={!!practice} decks={decks} defaultDeckId={current?.id} startMode={practice?.mode} onClose={() => setPractice(null)} onTest={() => { setPractice(null); setTestOpen(true); }} />
+      <PracticeSheet open={!!practice} decks={decks} defaultDeckId={current?.id} startMode={practice?.mode} startItems={practice?.items} onClose={() => setPractice(null)} onTest={() => { setPractice(null); setTestOpen(true); }} />
       <TestSheet open={testOpen} decks={decks} defaultDeckId={current?.id} onClose={() => setTestOpen(false)} onLogin={() => { setTestOpen(false); login(); }} />
       <DeckSheet open={!!deckSheet} deck={deckSheet?.deck} onClose={() => setDeckSheet(null)} onCreated={openTopic} />
     </div>

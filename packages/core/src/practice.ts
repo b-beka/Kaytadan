@@ -8,6 +8,8 @@ export interface PracticeItem {
   id: string; q: string; a: string; example?: string; audioUrl?: string;
   /** the card's own wrong options (from an imported test) */
   wrong?: string[];
+  /** speech language when the cards come from different topics */
+  lang?: string;
 }
 
 /** Wrong options for a card: its own when it has them, otherwise other cards' answers. */

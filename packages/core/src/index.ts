@@ -12,5 +12,6 @@ export * from "./answer.ts";
 export * from "./practice.ts";
 export * from "./testimport.ts";
 export * from "./plan.ts";
+export * from "./progress.ts";
 export * from "./detect.ts";
 export * from "./usage.ts";

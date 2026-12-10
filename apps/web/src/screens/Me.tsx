@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import type { Prefs } from "@kaytadan/core";
+import type { Card, PracticeItem, Prefs } from "@kaytadan/core";
 import { db, exportAll, importAll, setPrefs, wipeAll, type Backup } from "../lib/db";
 import { useUi } from "../lib/ui";
 import { useMeaningCheck } from "../lib/meaning";
@@ -23,14 +23,17 @@ export type MePage = "stats" | "study" | "look" | "account" | "data" | "server";
 const TITLES: Record<MePage, string> = { stats: "Прогресс", study: "Учёба", look: "Оформление", account: "Аккаунт", data: "Приложение и данные", server: "Сервер" };
 
 /** "Я": a short menu; every group of settings opens on its own page. */
-export function Me({ page, onPage, onBack, onAuth }: { page?: MePage; onPage: (p: MePage) => void; onBack: () => void; onAuth: (mode: AuthMode) => void }) {
+export function Me({ page, onPage, onBack, onAuth, onEditCard, onPractice }: {
+  page?: MePage; onPage: (p: MePage) => void; onBack: () => void; onAuth: (mode: AuthMode) => void;
+  onEditCard: (card: Card) => void; onPractice: (items: PracticeItem[]) => void;
+}) {
   const { server, user } = useAccount();
   const admin = server === "online" && !!user?.isAdmin;
   if (page && (page !== "server" || admin))
     return (
       <>
         <SubHead title={TITLES[page]} onBack={onBack} />
-        {page === "stats" ? <MyStats />
+        {page === "stats" ? <MyStats onEditCard={onEditCard} onPractice={onPractice} />
           : page === "study" ? <StudySettings />
           : page === "look" ? <LookPanel />
           : page === "account" ? <AccountSection onAuth={onAuth} />
@@ -39,7 +42,7 @@ export function Me({ page, onPage, onBack, onAuth }: { page?: MePage; onPage: (p
       </>
     );
   const rows: [MePage, string][] = [
-    ["stats", "Серия дней, активность, трудные карточки"],
+    ["stats", "Что вы знаете, план повторений, трудные карточки"],
     ["study", "Новых в день, повторения, озвучка, напоминание"],
     ["look", "Светлое или тёмное, цвета, вид карточек"],
     ["account", user ? `${user.login} · синхронизация` : server === "offline" ? "Сервер недоступен, всё хранится на устройстве" : "Войти, чтобы учиться на всех устройствах"],
