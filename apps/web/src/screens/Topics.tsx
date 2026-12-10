@@ -1,81 +1,40 @@
 import { useRef, useState } from "react";
-import { useLiveQuery } from "dexie-react-hooks";
-import { startOfDay, type Card, type Deck } from "@kaytadan/core";
-import { db, updateDeck } from "../lib/db";
+import type { Deck } from "@kaytadan/core";
+import { updateDeck } from "../lib/db";
+import { usePlan } from "../lib/plan";
 import { plural, useUi } from "../lib/ui";
 import { useEnrich } from "../lib/enrich";
-import { IconDoc, IconDownload, IconMore, IconPlus, IconSearch, IconTest } from "../components/Icons";
+import { IconMore, IconPlus, IconSearch } from "../components/Icons";
 
 interface Props {
   onOpen: (deck: Deck) => void;
   onNewDeck: () => void;
   onEditDeck: (deck: Deck) => void;
-  onImport: () => void;
-  onFromDoc: () => void;
-  onTest: () => void;
+  onAdd: () => void;
   onEnrich: () => void;
 }
 
-export function Decks({ onOpen, onNewDeck, onEditDeck, onImport, onFromDoc, onTest, onEnrich }: Props) {
-  const { prefs } = useUi();
+/** All topics; tapping one opens its page. */
+export function Topics({ onOpen, onNewDeck, onEditDeck, onAdd, onEnrich }: Props) {
+  const plan = usePlan();
   const enrich = useEnrich();
   const enrichText = [
     enrich.working ? `ищем «${enrich.working}»` : enrich.waiting ? `${enrich.waiting} в очереди` : "",
     enrich.open.length ? `${enrich.open.length} ${plural(enrich.open.length, "исправление", "исправления", "исправлений")} на проверку` : "",
   ].filter(Boolean).join(" · ");
-  const decks = useLiveQuery(() => db.decks.toArray(), []);
-  const cards = useLiveQuery(() => db.cards.toArray(), []);
-  const dayStart = startOfDay(Date.now());
-  const todayNew = useLiveQuery(
-    () => db.reviews.where("at").aboveOrEqual(dayStart).filter((r) => r.state === "new" && !r.deleted).toArray(),
-    [dayStart],
-  );
   const [q, setQ] = useState("");
   const [showArchived, setShowArchived] = useState(false);
 
-  const now = Date.now();
-  const endOfDay = dayStart + 86_400_000;
-  const newDone = new Map<string, number>();
-  for (const r of todayNew ?? []) newDone.set(r.deckId, (newDone.get(r.deckId) ?? 0) + 1);
-  const byDeck = new Map<string, Card[]>();
-  for (const c of cards ?? []) {
-    if (c.deleted) continue;
-    const list = byDeck.get(c.deckId) ?? [];
-    list.push(c);
-    byDeck.set(c.deckId, list);
-  }
-  const statsOf = (id: string) => {
-    const list = byDeck.get(id) ?? [];
-    const learnDue = list.filter((c) => c.state === "learn" && c.due <= now).length;
-    const revDue = list.filter((c) => c.state === "rev" && c.due < endOfDay).length;
-    const fresh = Math.min(Math.max(0, prefs.dailyNew - (newDone.get(id) ?? 0)), list.filter((c) => c.state === "new").length);
-    const known = list.filter((c) => c.state === "rev").length;
-    return { total: list.length, due: learnDue + revDue + fresh, progress: list.length ? known / list.length : 0 };
-  };
-
-  const live = (decks ?? []).filter((d) => !d.deleted).sort((a, b) => a.createdAt - b.createdAt);
+  const live = plan?.topics ?? [];
   const match = (d: Deck) => d.name.toLowerCase().includes(q.trim().toLowerCase());
-  const active = live.filter((d) => !d.archived && match(d));
-  const archived = live.filter((d) => d.archived && match(d));
+  const active = live.filter((t) => !t.deck.archived && match(t.deck));
+  const archived = live.filter((t) => t.deck.archived && match(t.deck));
 
   return (
     <>
       <div className="scr-head">
-        <h2>Колоды</h2>
-        <div className="acts">
-          <button className="icon-btn" onClick={onTest} aria-label="Тренировки и тест" title="Тренировки и тест">
-            <IconTest />
-          </button>
-          <button className="icon-btn" onClick={onFromDoc} aria-label="Карточки и тест из документа" title="Из документа">
-            <IconDoc />
-          </button>
-          <button className="icon-btn" onClick={onImport} aria-label="Импорт слов и тестов" title="Импорт слов и тестов">
-            <IconDownload />
-          </button>
-          <button className="icon-btn" onClick={onNewDeck} aria-label="Новая колода">
-            <IconPlus width={18} height={18} />
-          </button>
-        </div>
+        <h2>Темы</h2>
+        <button className="link-btn add" onClick={onNewDeck}><IconPlus width={14} height={14} />Новая тема</button>
       </div>
       {enrich.available && enrichText && (
         <button className="banner" onClick={onEnrich}>
@@ -88,25 +47,25 @@ export function Decks({ onOpen, onNewDeck, onEditDeck, onImport, onFromDoc, onTe
       )}
       <label className="search">
         <IconSearch />
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск колоды" aria-label="Поиск колоды" />
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск темы" aria-label="Поиск темы" />
       </label>
 
-      {decks && !live.length ? (
+      {plan && !live.length ? (
         <div className="empty-state" style={{ height: "auto", paddingTop: 40 }}>
-          <h3>Колод пока нет</h3>
-          <p>Создайте колоду или импортируйте слова из Excel, CSV или простого текста.</p>
-          <button className="btn primary" style={{ minWidth: 220 }} onClick={onNewDeck}>Новая колода</button>
-          <button className="btn" style={{ minWidth: 220 }} onClick={onImport}>Импорт слов или теста</button>
+          <h3>Тем пока нет</h3>
+          <p>Тема — это предмет или раздел: «Биология», «Английский B2». Добавьте материал, и тема создастся сама.</p>
+          <button className="btn primary" onClick={onAdd}>Добавить материал</button>
+          <button className="btn" onClick={onNewDeck}>Создать пустую тему</button>
         </div>
       ) : (
         <>
           <div className="list">
-            {active.map((d) => (
-              <DeckRow key={d.id} deck={d} stats={statsOf(d.id)} onOpen={() => onOpen(d)} onEdit={() => onEditDeck(d)} />
+            {active.map(({ deck: d, load }) => (
+              <DeckRow key={d.id} deck={d} stats={{ total: load.total, due: load.due, progress: load.total ? load.known / load.total : 0 }} onOpen={() => onOpen(d)} onEdit={() => onEditDeck(d)} />
             ))}
             {!active.length && q && <p className="muted" style={{ textAlign: "center", padding: "24px 0" }}>Ничего не нашлось</p>}
           </div>
-          {active.length > 0 && <p className="hint-line">Чтобы изменить или удалить колоду, нажмите ⋯ или смахните её влево</p>}
+          {active.length > 0 && <p className="hint-line">Число справа — карточек на сегодня. Изменить или удалить тему: ⋯ или смахнуть влево</p>}
           {archived.length > 0 && (
             <>
               <button className="section-toggle" onClick={() => setShowArchived((v) => !v)} aria-expanded={showArchived}>
@@ -114,8 +73,8 @@ export function Decks({ onOpen, onNewDeck, onEditDeck, onImport, onFromDoc, onTe
               </button>
               {showArchived && (
                 <div className="list">
-                  {archived.map((d) => (
-                    <DeckRow key={d.id} deck={d} stats={statsOf(d.id)} onOpen={() => onOpen(d)} onEdit={() => onEditDeck(d)} />
+                  {archived.map(({ deck: d, load }) => (
+                    <DeckRow key={d.id} deck={d} stats={{ total: load.total, due: load.due, progress: load.total ? load.known / load.total : 0 }} onOpen={() => onOpen(d)} onEdit={() => onEditDeck(d)} />
                   ))}
                 </div>
               )}
@@ -240,7 +199,7 @@ function DeckRow({ deck, stats, onOpen, onEdit }: {
           <small className="num">{stats.total} {deck.kind === "subject" ? plural(stats.total, "карточка", "карточки", "карточек") : plural(stats.total, "слово", "слова", "слов")}</small>
         </span>
         <span className={`due num ${stats.due ? "" : "zero"}`} aria-label={`На сегодня: ${stats.due}`} title="Карточек на сегодня">{stats.due}</span>
-        <button className="icon-btn row-more" onClick={(e) => { e.stopPropagation(); close(); onEdit(); }} aria-label={`Колода «${deck.name}»: изменить или удалить`} title="Изменить или удалить">
+        <button className="icon-btn row-more" onClick={(e) => { e.stopPropagation(); close(); onEdit(); }} aria-label={`Тема «${deck.name}»: изменить или удалить`} title="Изменить или удалить">
           <IconMore width={18} height={18} />
         </button>
       </div>

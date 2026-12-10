@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ANKI_ROLES, ankiToKaytadan, cleanField, guessRoles, readApkg, type AnkiCollection, type AnkiRole, type OpenSql } from "@kaytadan/core";
 import { db, uid } from "../lib/db";
 import { stamp } from "../lib/clock";
@@ -24,18 +24,14 @@ async function sqlOpener(): Promise<OpenSql> {
   };
 }
 
-export function AnkiImport({ onDone }: { onDone: (deckId: string) => void }) {
+export function AnkiImport({ file, onDone }: { file: File; onDone: (deckId: string) => void }) {
   const { toast } = useUi();
   const [col, setCol] = useState<AnkiCollection | null>(null);
-  const [fileName, setFileName] = useState("");
   const [roles, setRoles] = useState<Record<string, AnkiRole[]>>({});
   const [lang, setLang] = useState("en-US");
   const [busy, setBusy] = useState<string | null>(null);
-  const [over, setOver] = useState(false);
 
-  const read = async (f: File | undefined) => {
-    if (!f) return;
-    setFileName(f.name);
+  const read = async (f: File) => {
     setBusy("Читаем колоду…");
     try {
       const c = await readApkg(new Uint8Array(await f.arrayBuffer()), await sqlOpener());
@@ -48,6 +44,11 @@ export function AnkiImport({ onDone }: { onDone: (deckId: string) => void }) {
       setBusy(null);
     }
   };
+
+  useEffect(() => {
+    read(file);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file]);
 
   const run = async () => {
     if (!col) return;
@@ -105,16 +106,7 @@ export function AnkiImport({ onDone }: { onDone: (deckId: string) => void }) {
 
   return (
     <>
-      <label
-        className={`drop ${over ? "over" : ""}`}
-        onDragOver={(e) => { e.preventDefault(); setOver(true); }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); read(e.dataTransfer.files[0]); }}
-      >
-        <b>{fileName || "Выберите колоду Anki (.apkg)"}</b>
-        В Anki: Файл → Экспорт → «Колода Anki (.apkg)». Переносятся слова, картинки, звук, прогресс и история ответов.
-        <input type="file" hidden accept=".apkg,.colpkg" onChange={(e) => read(e.target.files?.[0])} />
-      </label>
+      <p className="note">Переносятся слова, картинки, звук, прогресс и история ответов.</p>
       {busy && <p className="note" aria-live="polite">{busy}</p>}
 
       {col && !busy && (

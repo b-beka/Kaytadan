@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Kaytadan",
   "short_name": "Kaytadan",
-  "description": "Карточки для слов с интервальным повторением",
+  "description": "Карточки и тесты из ваших материалов, с повторением по расписанию",
   "lang": "ru",
   "dir": "ltr",
   "start_url": "/?source=app",
@@ -20,9 +20,9 @@
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
   "shortcuts": [
-    { "name": "Учить", "short_name": "Учить", "url": "/?tab=study", "icons": [{ "src": "/icon-96.png", "sizes": "96x96", "type": "image/png" }] },
-    { "name": "Добавить слово", "short_name": "Добавить", "url": "/?action=add", "icons": [{ "src": "/icon-96.png", "sizes": "96x96", "type": "image/png" }] },
-    { "name": "Колоды", "short_name": "Колоды", "url": "/?tab=decks", "icons": [{ "src": "/icon-96.png", "sizes": "96x96", "type": "image/png" }] }
+    { "name": "Сегодня", "short_name": "Сегодня", "url": "/?tab=today", "icons": [{ "src": "/icon-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Новая карточка", "short_name": "Карточка", "url": "/?action=add", "icons": [{ "src": "/icon-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Темы", "short_name": "Темы", "url": "/?tab=topics", "icons": [{ "src": "/icon-96.png", "sizes": "96x96", "type": "image/png" }] }
   ],
   "share_target": {
     "action": "/share",

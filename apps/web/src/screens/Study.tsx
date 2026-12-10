@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { buildQueue, formatInterval, preview, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
+import { formatInterval, mixedQueue, preview, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
 import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
 import { playWord, plural, useUi } from "../lib/ui";
-import { IconChevronDown, IconEdit, IconHelp, IconPractice, IconSpeak, IconUndo } from "../components/Icons";
+import { IconBack, IconChevronDown, IconEdit, IconHelp, IconSpeak, IconUndo } from "../components/Icons";
 import { Sheet } from "../components/Sheet";
 import { TypeCard, typePair } from "./TypeCard";
 import { mediaUrl } from "../lib/media";
@@ -34,17 +34,18 @@ const MODE_KEY = "kaytadan-mode";
 type Mode = "cards" | "type";
 
 interface Props {
-  deck: Deck | undefined;
+  /** a topic's id, or "all": one session over every topic */
+  scope: string;
   decks: Deck[];
-  onPickDeck: (id: string) => void;
+  onScope: (scope: string) => void;
+  onBack: () => void;
   onEdit: (card: Card) => void;
-  onAddWords: () => void;
-  onGoDecks: () => void;
+  onAdd: () => void;
   /** open the practice modes; "cram" goes straight to "Повторить всё сейчас" */
   onPractice: (mode?: "cram") => void;
 }
 
-export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks, onPractice }: Props) {
+export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice }: Props) {
   const { prefs, toast, haptic } = useUi();
   const [now, setNow] = useState(() => Date.now());
   const [undos, setUndos] = useState<AnswerUndo[]>([]);
@@ -70,40 +71,54 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks, 
       /* ignore */
     }
   };
-  const deckId = deck?.id;
+  const all = scope === "all";
+  const inScope = all ? decks : decks.filter((d) => d.id === scope);
+  const scopeKey = inScope.map((d) => d.id).join(",");
   const dayStart = startOfDay(now);
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 15_000);
     return () => window.clearInterval(t);
   }, []);
-  useEffect(() => setUndos([]), [deckId]);
+  useEffect(() => setUndos([]), [scope]);
 
-  const cards = useLiveQuery(() => (deckId ? db.cards.where("deckId").equals(deckId).toArray() : []), [deckId]);
-  const today = useLiveQuery(
-    () => (deckId ? db.reviews.where("at").aboveOrEqual(dayStart).filter((r) => r.deckId === deckId && !r.deleted).toArray() : []),
-    [deckId, dayStart],
-  );
+  const cards = useLiveQuery(() => db.cards.where("deckId").anyOf(scopeKey.split(",")).toArray(), [scopeKey]);
+  const today = useLiveQuery(() => {
+    const ids = new Set(scopeKey.split(","));
+    return db.reviews.where("at").aboveOrEqual(dayStart).filter((r) => ids.has(r.deckId) && !r.deleted).toArray();
+  }, [scopeKey, dayStart]);
 
-  if (!deck) {
-    return (
-      <div className="empty-state">
-        <h3>Начните с колоды</h3>
-        <p>Создайте колоду или импортируйте слова из таблицы.</p>
-        <button className="btn primary" onClick={onGoDecks}>Перейти к колодам</button>
-      </div>
-    );
-  }
+  // the topic was deleted or archived while it was open; one that was just created may need a moment to appear
+  const gone = !inScope.length;
+  useEffect(() => {
+    if (!gone) return;
+    const t = window.setTimeout(onBack, 800);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gone]);
+  if (gone) return null;
 
-  const queue = cards && today ? buildQueue(cards, now, prefs.dailyNew, today.filter((r) => r.state === "new").length) : [];
+  const queue = cards && today
+    ? mixedQueue(
+        inScope.map((d) => ({
+          cards: cards.filter((c) => c.deckId === d.id),
+          newDone: today.filter((r) => r.deckId === d.id && r.state === "new").length,
+        })),
+        now,
+        prefs.dailyNew,
+      )
+    : [];
+  const current = queue[0];
+  const deck = inScope.find((d) => d.id === current?.deckId) ?? inScope[0];
   const lang = deck.lang ?? prefs.speechLang;
   const counts = { new: 0, learn: 0, rev: 0 };
   queue.forEach((c) => counts[c.state]++);
   const doneToday = today?.length ?? 0;
   const progress = doneToday + queue.length ? doneToday / (doneToday + queue.length) : 0;
-  const current = queue[0];
   const subject = deck.kind === "subject";
   const labels = subject ? SUBJECT_LABEL : STATE_LABEL;
+  // in a mixed session the card says which topic it is from
+  const stateLabel = current ? (all && decks.length > 1 ? `${labels[current.state]} · ${deck.name}` : labels[current.state]) : "";
   // a card without an answer cannot be checked: it is shown as a normal flash card
   const typing = mode === "type" && !!current && !!typePair(current, prefs.reverse).expect;
 
@@ -135,15 +150,16 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks, 
   return (
     <div className="study">
       <div className="study-top">
-        <button className="icon-btn" onClick={() => undo()} disabled={!undos.length} aria-label="Отменить последнюю оценку" title="Отменить (Ctrl+Z)">
-          <IconUndo />
+        <button className="icon-btn" onClick={onBack} aria-label="Назад" title="Назад">
+          <IconBack />
         </button>
         <div className="t">
           {/* the visible name is cut with "…" when long; the invisible list on top of it lets you pick another deck */}
           <label className="deck-pick">
-            <span className="name">{deck.name}</span>
+            <span className="name">{all ? "Все темы" : deck.name}</span>
             <IconChevronDown />
-          <select value={deck.id} onChange={(e) => onPickDeck(e.target.value)} aria-label="Колода">
+          <select value={scope} onChange={(e) => onScope(e.target.value)} aria-label="Что учить">
+            <option value="all">Все темы</option>
             {decks.map((d) => (
               <option key={d.id} value={d.id}>{d.name}</option>
             ))}
@@ -152,8 +168,8 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks, 
           <span className="num">{current ? `Осталось ${queue.length} · сделано ${doneToday}` : "На сегодня всё"}</span>
         </div>
         <div className="acts">
-          <button className="icon-btn" onClick={() => onPractice()} aria-label="Тренировки" title="Тренировки: пары, диктант, заучивание…">
-            <IconPractice />
+          <button className="icon-btn" onClick={() => undo()} disabled={!undos.length} aria-label="Отменить последнюю оценку" title="Отменить (Ctrl+Z)">
+            <IconUndo />
           </button>
           <button className="icon-btn" onClick={() => setHint(true)} aria-label="Как учиться" title="Как учиться">
             <IconHelp />
@@ -184,7 +200,7 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks, 
           lang={lang}
           reverse={prefs.reverse}
           subject={subject}
-          stateLabel={labels[current.state]}
+          stateLabel={stateLabel}
           onAnswer={(g) => onAnswer(current, g)}
           onEdit={() => onEdit(current)}
         />
@@ -197,13 +213,13 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks, 
           reverse={prefs.reverse}
           autoAudio={prefs.autoAudio}
           subject={subject}
-          stateLabel={labels[current.state]}
+          stateLabel={stateLabel}
           onAnswer={(g) => onAnswer(current, g)}
           onUndo={() => undo()}
           onEdit={() => onEdit(current)}
         />
       ) : cards && today ? (
-        <Finished cards={cards} today={today.length} correct={today.filter((r) => r.grade > 0).length} now={now} onAddWords={onAddWords} onGoDecks={onGoDecks} onPractice={onPractice} />
+        <Finished cards={cards} today={today.length} correct={today.filter((r) => r.grade > 0).length} now={now} all={all} onAdd={onAdd} onBack={onBack} onPractice={onPractice} />
       ) : (
         <div className="deckarea" />
       )}
@@ -220,7 +236,7 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks, 
               <span><i className="easy">↑</i> Легко</span>
             </span>
           </li>
-          <li><b>Под каждой оценкой написано</b>, через сколько слово появится снова. Чем легче, тем позже.</li>
+          <li><b>Под каждой оценкой написано</b>, через сколько карточка появится снова. Чем легче, тем позже.</li>
           <li>На компьютере: <b>пробел</b> переворачивает, <b>стрелки</b> или <b>1–4</b> ставят оценку, <b>Ctrl+Z</b> отменяет.</li>
         </ol>
         <button className="btn primary" style={{ minHeight: 50 }} onClick={closeHint}>Понятно</button>
@@ -229,8 +245,8 @@ export function Study({ deck, decks, onPickDeck, onEdit, onAddWords, onGoDecks, 
   );
 }
 
-function Finished({ cards, today, correct, now, onAddWords, onGoDecks, onPractice }: {
-  cards: Card[]; today: number; correct: number; now: number; onAddWords: () => void; onGoDecks: () => void; onPractice: (mode?: "cram") => void;
+function Finished({ cards, today, correct, now, all, onAdd, onBack, onPractice }: {
+  cards: Card[]; today: number; correct: number; now: number; all: boolean; onAdd: () => void; onBack: () => void; onPractice: (mode?: "cram") => void;
 }) {
   const live = cards.filter((c) => !c.deleted);
   const learning = live.filter((c) => c.state === "learn").sort((a, b) => a.due - b.due);
@@ -240,15 +256,17 @@ function Finished({ cards, today, correct, now, onAddWords, onGoDecks, onPractic
   return (
     <div className="deckarea">
       <div className="empty-state">
-        <h3>{today ? "На сегодня всё" : live.length ? "Пока нечего повторять" : "В колоде нет слов"}</h3>
+        <h3>{today ? "На сегодня всё" : live.length ? "Пока нечего повторять" : "Карточек пока нет"}</h3>
         <p>
           {soon
-            ? `${learning.length} ${plural(learning.length, "слово", "слова", "слов")} в изучении, следующее — через ${formatInterval((soon.due - now) / 60000)}.`
+            ? `${learning.length} ${plural(learning.length, "карточка", "карточки", "карточек")} в изучении, следующая — через ${formatInterval((soon.due - now) / 60000)}.`
             : tomorrow
-              ? `Завтра ${tomorrow} ${plural(tomorrow, "слово", "слова", "слов")} на повторение.`
+              ? `Завтра ${tomorrow} ${plural(tomorrow, "карточка", "карточки", "карточек")} на повторение.`
               : fresh
-                ? `В запасе ${fresh} ${plural(fresh, "новое слово", "новых слова", "новых слов")} — лимит на сегодня исчерпан.`
-                : "Добавьте слова вручную или импортируйте из таблицы."}
+                ? `В запасе ${fresh} ${plural(fresh, "новая карточка", "новые карточки", "новых карточек")} — лимит на сегодня исчерпан.`
+                : live.length
+                  ? "Карточки вернутся по расписанию, когда придёт время их повторить."
+                  : "Загрузите файл, вставьте текст или впишите карточки сами."}
         </p>
         {today > 0 && (
           <div className="sum">
@@ -256,16 +274,14 @@ function Finished({ cards, today, correct, now, onAddWords, onGoDecks, onPractic
             <div><b className="num">{Math.round((correct / today) * 100)}%</b><span>вспомнили</span></div>
           </div>
         )}
-        {live.length >= 2 ? (
-          <>
-            <button className="btn primary" onClick={() => onPractice("cram")}>Повторить всё сейчас</button>
-            <button className="btn" onClick={() => onPractice()}>Другие тренировки</button>
-            <button className="btn" onClick={onGoDecks}>Другая колода</button>
-          </>
+        {!live.length ? (
+          <button className="btn primary" onClick={onAdd}>Добавить материал</button>
         ) : (
           <>
-            <button className="btn primary" onClick={onAddWords}>Добавить слова</button>
-            <button className="btn" onClick={onGoDecks}>Другая колода</button>
+            <button className="btn primary" onClick={onBack}>Готово</button>
+            {live.length >= 2 && (all
+              ? <button className="btn" onClick={() => onPractice()}>Тренировки</button>
+              : <button className="btn" onClick={() => onPractice("cram")}>Повторить всё ещё раз</button>)}
           </>
         )}
       </div>

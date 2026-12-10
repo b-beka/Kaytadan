@@ -20,7 +20,7 @@ interface Props {
 
 export function DeckSheet({ open, deck, onClose, onCreated }: Props) {
   return (
-    <Sheet open={open} title={deck ? "Колода" : "Новая колода"} onClose={onClose}>
+    <Sheet open={open} title={deck ? "Тема" : "Новая тема"} onClose={onClose}>
       <DeckForm key={deck?.id ?? "new"} deck={deck} onClose={onClose} onCreated={onCreated} />
     </Sheet>
   );
@@ -59,11 +59,11 @@ function DeckForm({ deck, onClose, onCreated }: Omit<Props, "open">) {
     const now = stamp();
     if (deck) {
       await db.decks.update(deck.id, { name: n, lang, kind: subject ? "subject" : undefined, updatedAt: now });
-      toast("Колода сохранена");
+      toast("Тема сохранена");
     } else {
       const id = uid();
       await db.decks.add({ id, name: n, lang, ...(subject ? { kind: "subject" as const } : {}), createdAt: now, updatedAt: now });
-      toast(`Колода «${n}» создана`);
+      toast(`Тема «${n}» создана`);
       onCreated?.(id);
     }
     onClose();
@@ -95,7 +95,7 @@ function DeckForm({ deck, onClose, onCreated }: Omit<Props, "open">) {
       {deck && (
         <div className="danger-zone">
           <button type="button" className="btn" onClick={archive}>{deck.archived ? "Вернуть из архива" : "В архив"}</button>
-          <button type="button" className="btn danger" onClick={remove}>Удалить колоду</button>
+          <button type="button" className="btn danger" onClick={remove}>Удалить тему</button>
         </div>
       )}
     </form>

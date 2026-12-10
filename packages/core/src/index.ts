@@ -11,3 +11,5 @@ export * from "./anki.ts";
 export * from "./answer.ts";
 export * from "./practice.ts";
 export * from "./testimport.ts";
+export * from "./plan.ts";
+export * from "./detect.ts";

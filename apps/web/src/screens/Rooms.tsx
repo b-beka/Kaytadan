@@ -177,7 +177,7 @@ function Room({ id, onBack, onStudy }: { id: string; onBack: () => void; onStudy
         <>
           <div className="seg" role="group" aria-label="Раздел комнаты" style={{ ["--n" as string]: 4 }}>
             <button aria-pressed={pane === "chat"} onClick={() => setPane("chat")}>Чат</button>
-            <button aria-pressed={pane === "decks"} onClick={() => setPane("decks")}>Колоды</button>
+            <button aria-pressed={pane === "decks"} onClick={() => setPane("decks")}>Темы</button>
             <button aria-pressed={pane === "board"} onClick={() => setPane("board")}>Рейтинг</button>
             <button aria-pressed={pane === "people"} onClick={() => setPane("people")}>Участники</button>
           </div>

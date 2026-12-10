@@ -13,7 +13,7 @@ import { IconSpeak } from "./Icons";
 export type Mode = "cram" | "learn" | "pairs" | "truefalse" | "dictation" | "build";
 
 const MODES: { id: Mode; title: string; text: string; words?: boolean }[] = [
-  { id: "cram", title: "Повторить всё сейчас", text: "Все карточки колоды без расписания. Что не вспомнили — вернётся, пока не вспомните всё." },
+  { id: "cram", title: "Повторить всё сейчас", text: "Все карточки темы без расписания. Что не вспомнили — вернётся, пока не вспомните всё." },
   { id: "learn", title: "Заучивание", text: "Сначала узнайте ответ среди вариантов, потом напишите его сами." },
   { id: "pairs", title: "Подбор пар", text: "Соедините слова с переводами на время." },
   { id: "truefalse", title: "Верно или нет", text: "Быстро решайте, подходит ли перевод к слову." },
@@ -80,7 +80,7 @@ function Menu({ decks, defaultDeckId, startMode, onStart, onTest }: {
   return (
     <div style={{ display: "grid", gap: 14 }}>
       <div className="field">
-        <label htmlFor="pr-deck">Колода</label>
+        <label htmlFor="pr-deck">Тема</label>
         <select id="pr-deck" value={deckId} onChange={(e) => setDeckId(e.target.value)}>
           {live.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
@@ -104,7 +104,7 @@ function Menu({ decks, defaultDeckId, startMode, onStart, onTest }: {
           return (
             <button className="item mode-row" key={m.id} disabled={off} onClick={() => start(m.id)}>
               <b>{m.title}</b>
-              <small>{m.words && subject ? "Для языковых колод" : m.text}</small>
+              <small>{m.words && subject ? "Для языковых тем" : m.text}</small>
             </button>
           );
         })}

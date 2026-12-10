@@ -54,7 +54,7 @@ self.addEventListener("fetch", (e) => {
 
 // Daily reminder from the own server
 self.addEventListener("push", (e) => {
-  let msg = { title: "Kaytadan", body: "Пора повторить слова", url: "/?tab=study" };
+  let msg = { title: "Kaytadan", body: "Пора позаниматься", url: "/?tab=today" };
   try {
     msg = { ...msg, ...e.data.json() };
   } catch {

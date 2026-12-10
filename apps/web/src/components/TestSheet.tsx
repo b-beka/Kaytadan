@@ -21,7 +21,7 @@ type Run = { kind: "choice"; questions: ChoiceQuestion[] } | { kind: "type"; ite
 
 export function TestSheet({ open, decks, defaultDeckId, onClose, onLogin }: Props) {
   return (
-    <Sheet open={open} title="Тест по колоде" onClose={onClose}>
+    <Sheet open={open} title="Тест по теме" onClose={onClose}>
       {open && <TestForm decks={decks} defaultDeckId={defaultDeckId} onLogin={onLogin} />}
     </Sheet>
   );
@@ -92,7 +92,7 @@ function TestForm({ decks, defaultDeckId, onLogin }: Omit<Props, "open" | "onClo
   return (
     <>
       <div className="field">
-        <label htmlFor="t-deck">Колода</label>
+        <label htmlFor="t-deck">Тема</label>
         <select id="t-deck" value={deckId} onChange={(e) => setDeckId(e.target.value)}>
           {decks.map((d) => (
             <option key={d.id} value={d.id}>{d.name}</option>
@@ -107,7 +107,7 @@ function TestForm({ decks, defaultDeckId, onLogin }: Omit<Props, "open" | "onClo
         </div>
       </div>
       {format === "choice" && own > 0 && own === cards.length && (
-        <p className="note" style={{ margin: 0 }}>У вопросов этой колоды свои варианты ответа — они и будут в тесте.</p>
+        <p className="note" style={{ margin: 0 }}>У вопросов этой темы свои варианты ответа — они и будут в тесте.</p>
       )}
       {format === "choice" && own < cards.length && (
         <div className="field">
@@ -118,7 +118,7 @@ function TestForm({ decks, defaultDeckId, onLogin }: Omit<Props, "open" | "onClo
           </div>
           <small className="note">
             {source === "deck"
-              ? "Варианты берутся из других карточек колоды и перемешиваются."
+              ? "Варианты берутся из других карточек темы и перемешиваются."
               : "ИИ придумает правдоподобные неверные ответы, угадать будет труднее."}
           </small>
         </div>
@@ -134,9 +134,9 @@ function TestForm({ decks, defaultDeckId, onLogin }: Omit<Props, "open" | "onClo
       </div>
 
       {tooFew ? (
-        <p className="note">В колоде нужно хотя бы 2 карточки с ответом. Свои вопросы добавляются кнопкой «+»: вопрос — на лицевой стороне, ответ — на обороте.</p>
+        <p className="note">В теме нужно хотя бы 2 карточки с ответом. Свои вопросы добавляются кнопкой «+»: вопрос — на лицевой стороне, ответ — на обороте.</p>
       ) : deckOptionsLow ? (
-        <p className="note">Для вариантов из колоды нужно хотя бы 4 разных ответа. Выберите «Придумает ИИ» или «Написать».</p>
+        <p className="note">Для вариантов из темы нужно хотя бы 4 разных ответа. Выберите «Придумает ИИ» или «Написать».</p>
       ) : format === "choice" && source === "ai" && !aiReady ? (
         server === "online" ? (
           <>

@@ -18,7 +18,7 @@ interface Props {
 
 export function WordSheet({ open, card, initialWord, decks, defaultDeckId, onClose }: Props) {
   return (
-    <Sheet open={open} title={card ? "Карточка" : "Новое слово"} onClose={onClose}>
+    <Sheet open={open} title={card ? "Карточка" : "Новая карточка"} onClose={onClose}>
       <WordForm key={card?.id ?? `new:${initialWord ?? ""}`} card={card} initialWord={initialWord} decks={decks} defaultDeckId={defaultDeckId} onClose={onClose} />
     </Sheet>
   );
@@ -52,7 +52,7 @@ function WordForm({ card, initialWord, decks, defaultDeckId, onClose }: Omit<Pro
       return;
     }
     if (!deckId) {
-      toast("Сначала создайте колоду");
+      toast("Сначала создайте тему");
       return;
     }
     const now = stamp();
@@ -114,7 +114,7 @@ function WordForm({ card, initialWord, decks, defaultDeckId, onClose }: Omit<Pro
     >
       {decks.length > 1 && (
         <div className="field">
-          <label htmlFor="w-deck">Колода</label>
+          <label htmlFor="w-deck">Тема</label>
           <select id="w-deck" value={deckId} onChange={(e) => setDeckId(e.target.value)}>
             {decks.map((d) => (
               <option key={d.id} value={d.id}>{d.name}</option>

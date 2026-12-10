@@ -32,7 +32,6 @@ export function AccountSection({ onAuth }: { onAuth: (mode: AuthMode) => void })
 
   return (
     <>
-      <span className="label group-title">Аккаунт</span>
       <div className="set">
         {server === "checking" && <div className="set-row"><span className="muted">Проверяем сервер…</span></div>}
         {server === "offline" && (
@@ -44,7 +43,7 @@ export function AccountSection({ onAuth }: { onAuth: (mode: AuthMode) => void })
         {server === "online" && !user && (
           <>
             <div className="set-row">
-              <span><b>Аккаунт на своём сервере</b><small>Колоды и прогресс будут одинаковыми на телефоне и компьютере</small></span>
+              <span><b>Аккаунт на своём сервере</b><small>Темы и прогресс будут одинаковыми на телефоне и компьютере</small></span>
             </div>
             <div className="set-row">
               <button className="btn primary" style={{ flex: 1, minHeight: 42 }} onClick={() => onAuth("login")}>Войти</button>
@@ -66,13 +65,12 @@ export function AccountSection({ onAuth }: { onAuth: (mode: AuthMode) => void })
               <button className="link" onClick={() => onAuth("password")}>Сменить</button>
             </div>
             <div className="set-row">
-              <span><b>Выйти из аккаунта</b><small>Колоды на устройстве останутся, синхронизация остановится</small></span>
+              <span><b>Выйти из аккаунта</b><small>Темы на устройстве останутся, синхронизация остановится</small></span>
               <button className="link danger" onClick={logout}>Выйти</button>
             </div>
           </>
         )}
       </div>
-      {server === "online" && user?.isAdmin && <AdminPanel meId={user.id} />}
     </>
   );
 }
@@ -110,7 +108,8 @@ function SyncRow() {
 interface AdminUser { id: string; login: string; isAdmin: boolean; createdAt: number; lastSeen: number | null }
 interface Invite { code: string; createdAt: number; expiresAt: number; usedAt: number | null; usedBy: string | null }
 
-function AdminPanel({ meId }: { meId: string }) {
+/** Invitations and members of the user's own server; only its administrator sees this. */
+export function AdminPanel({ meId }: { meId: string }) {
   const { toast } = useUi();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
@@ -177,7 +176,6 @@ function AdminPanel({ meId }: { meId: string }) {
 
   return (
     <>
-      <span className="label group-title">Сервер</span>
       <div className="set">
         <div className="set-row">
           <span><b>Пригласить человека</b><small>Ссылка с кодом, один раз, 7 дней</small></span>

@@ -117,7 +117,8 @@ button { cursor: pointer; }
 }
 .face-top { display: flex; justify-content: space-between; align-items: center; min-height: 36px; gap: 8px; }
 .face-top .r { display: flex; gap: 2px; }
-.state { font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.state { font-size: 12.5px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.state .dot { margin-right: 6px; vertical-align: 1px; }
 .face-mid { display: grid; align-content: center; justify-items: center; text-align: center; gap: 8px; padding: 0 4px; min-height: 0; overflow: auto; }
 .word { font: 500 clamp(30px, 9vw, 40px)/1.1 var(--f-display); letter-spacing: -.01em; overflow-wrap: anywhere; }
 .ipa { font: 400 14.5px var(--f-mono); color: var(--muted); }
@@ -200,6 +201,36 @@ button { cursor: pointer; }
 .sugg-acts .btn { min-height: 38px; }
 .hint-line { font-size: 12px; color: var(--faint); text-align: center; margin-top: 12px; }
 .section-toggle { margin-top: 20px; margin-bottom: 8px; border: 0; background: none; color: var(--muted); font: 500 13px var(--f-body); padding: 6px 2px; }
+
+/* ===== Today, topic page, settings menu ===== */
+.today-date { font-size: 13.5px; }
+.today-main { gap: 16px; padding: 18px 16px 16px; }
+.today-main > div:first-child { display: grid; gap: 4px; }
+.today-n { font: 600 24px/1.2 var(--f-display); letter-spacing: -.01em; }
+.today-main .muted { font-size: 13.5px; }
+.today-done { display: grid; gap: 6px; }
+.plan-row, .card-row { display: grid; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+.plan-row { grid-template-columns: minmax(0, 1fr) auto; min-height: 58px; padding-right: 18px; }
+.card-row { grid-template-columns: auto minmax(0, 1fr); }
+.plan-row + .plan-row, .card-row + .card-row { border-top: 1px solid var(--line); }
+.plan-row:hover, .card-row:hover { background: var(--surface); }
+.plan-row b, .card-row b { display: block; font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-row small, .card-row small { display: block; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.week { margin: 0; padding: 14px; }
+.week-days { display: flex; gap: clamp(8px, 2.6vw, 16px); }
+.week-days > span { display: grid; justify-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); }
+.week-days i { width: 18px; height: 18px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface); }
+.week-days .on i { background: var(--accent); border-color: transparent; }
+.week-days .now { color: var(--ink); font-weight: 600; }
+.week-streak { display: grid; justify-items: end; flex: none; }
+.week-streak b { font-size: 20px; line-height: 1.15; }
+.room-head.page-head { margin-bottom: 14px; min-height: 44px; }
+.topic-go { width: 100%; margin-bottom: 10px; }
+.list-head { display: flex; align-items: center; justify-content: space-between; margin: 22px 2px 8px; }
+.link-btn.add { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
+.btn-one { display: grid; }
+.sheet-body > .btn.primary, .btn-one > .btn { min-height: 50px; }
+label.btn { text-align: center; }
 
 /* ===== Stats ===== */
 .tiles { display: grid; grid-template-columns: repeat(2, 1fr); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--card); margin-bottom: 14px; }
@@ -427,7 +458,7 @@ tr:last-child td { border-bottom: 0; }
   .tab svg { width: 20px; height: 20px; }
   .tab:hover { background: var(--accent-soft); color: var(--ink); }
   .tab[aria-current="page"] { background: var(--accent-soft); color: var(--ink); }
-  .fab { order: 1; justify-self: stretch; width: auto; height: 42px; margin: 0 0 16px; grid-auto-flow: column; gap: 8px; border-radius: var(--r-sm); font: 600 14px var(--f-body); }
+  .fab { order: 1; justify-self: stretch; justify-content: center; width: auto; height: 42px; margin: 0 0 16px; grid-auto-flow: column; gap: 8px; border-radius: var(--r-sm); font: 600 14px var(--f-body); }
   .fab svg { width: 18px; height: 18px; }
   .fab-label { display: inline; }
   .screen { inset: 0 0 0 var(--side); padding: 28px max(40px, calc((100% - var(--side) - 760px) / 2)) 40px; scrollbar-width: thin; }

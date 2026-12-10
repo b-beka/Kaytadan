@@ -1,27 +1,32 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { Card, Deck } from "@kaytadan/core";
-import { db, updateDeck } from "./lib/db";
+import { db } from "./lib/db";
 import { useUi } from "./lib/ui";
 import { Study } from "./screens/Study";
-import { Decks } from "./screens/Decks";
-import { Stats } from "./screens/Stats";
-import { Profile } from "./screens/Profile";
+import { Today } from "./screens/Today";
+import { Topics } from "./screens/Topics";
+import { Topic } from "./screens/Topic";
+import { Together, TOGETHER_KEY } from "./screens/Together";
+import { Me, type MePage } from "./screens/Me";
 import { WordSheet } from "./components/WordSheet";
-import { ImportSheet } from "./components/ImportSheet";
+import { AddSheet } from "./components/AddSheet";
 import { DeckSheet } from "./components/DeckSheet";
 import { AuthSheet, type AuthRequest } from "./components/AuthSheet";
 import { EnrichSheet } from "./components/EnrichSheet";
-import { DocSheet } from "./components/DocSheet";
 import { TestSheet } from "./components/TestSheet";
 import { applyUpdate, onPwaChange, updateReady } from "./lib/pwa";
 import { useAccount } from "./lib/account";
 import { api, ApiError } from "./lib/api";
 import { OPEN_ROOM_EVENT, OPEN_ROOM_KEY } from "./screens/Rooms";
 import { PracticeSheet, type Mode } from "./components/Practice";
-import { IconCards, IconChart, IconDecks, IconPlus, IconUser } from "./components/Icons";
+import { IconCards, IconDecks, IconPeople, IconPlus, IconUser } from "./components/Icons";
 
-type Tab = "study" | "decks" | "stats" | "me";
+type Tab = "today" | "topics" | "together" | "me";
+/** What is on the screen: a section, and inside it maybe a topic, a study session or a settings page. */
+interface View { tab: Tab; topic?: string; study?: string; page?: MePage }
+/** Old names still come from installed shortcuts and reminders. */
+const TAB_OF: Record<string, Tab> = { study: "today", decks: "topics", stats: "together", today: "today", topics: "topics", together: "together", me: "me" };
 
 /** Text shared from another app → a candidate word: the first line, without quotes or links, kept short. */
 function sharedWord(text: string): string {
@@ -35,7 +40,37 @@ const ROOM_LINK_KEY = "kaytadan-room-link";
 export function App() {
   const { haptic, toast } = useUi();
   const { user, server } = useAccount();
-  const [tab, setTab] = useState<Tab>("study");
+  const [view, setView] = useState<View>(() => (history.state?.view as View | undefined) ?? { tab: "today" });
+  const { tab } = view;
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  // inner pages are entries of the browser history, so the phone's "back" returns to the previous page
+  const show = (v: View, how: "push" | "replace") => {
+    const depth = (history.state?.depth ?? 0) + (how === "push" ? 1 : 0);
+    if (how === "push") history.pushState({ view: v, depth }, "", "/");
+    else history.replaceState({ view: v, depth }, "", "/");
+    setView(v);
+  };
+  const setTab = (t: Tab) => show({ tab: t }, "replace");
+  const openPage = (v: View) => show(v, "push");
+  const back = () => {
+    if (history.state?.depth > 0) history.back();
+    else show(view.study && view.topic ? { tab: "topics", topic: view.topic } : { tab: view.tab }, "replace");
+  };
+  useEffect(() => {
+    const on = (e: PopStateEvent) => {
+      // "back" with a panel open closes the panel and stays on the page
+      const panel = document.querySelector<HTMLElement>(".sheet.open");
+      if (panel) {
+        history.pushState({ view: viewRef.current, depth: (e.state?.depth ?? 0) + 1 }, "", "/");
+        panel.querySelector<HTMLElement>('.sheet-head [aria-label="Закрыть"]')?.click();
+        return;
+      }
+      setView((e.state?.view as View | undefined) ?? { tab: "today" });
+    };
+    window.addEventListener("popstate", on);
+    return () => window.removeEventListener("popstate", on);
+  }, []);
   const [deckId, setDeckIdState] = useState<string | null>(() => {
     try {
       return localStorage.getItem(DECK_KEY);
@@ -44,11 +79,10 @@ export function App() {
     }
   });
   const [wordSheet, setWordSheet] = useState<{ card?: Card; word?: string } | null>(null);
-  const [importOpen, setImportOpen] = useState(false);
+  const [add, setAdd] = useState<{ topicId?: string; text?: string } | null>(null);
   const [deckSheet, setDeckSheet] = useState<{ deck?: Deck } | null>(null);
   const [auth, setAuth] = useState<AuthRequest | null>(null);
   const [enrichOpen, setEnrichOpen] = useState(false);
-  const [docOpen, setDocOpen] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
   const [practice, setPractice] = useState<{ mode: Mode | null } | null>(null);
 
@@ -62,14 +96,14 @@ export function App() {
     if (room) {
       // joined once the account is known; signed-out people get the sign-up form with the room code
       sessionStorage.setItem(ROOM_LINK_KEY, room);
-      setTab("stats");
-      sessionStorage.setItem("kaytadan-stats", "rooms");
+      setTab("together");
+      sessionStorage.setItem(TOGETHER_KEY, "rooms");
     }
     if (friend) {
       // handled once the account is known: right away if signed in, after signing in otherwise
       sessionStorage.setItem(FRIEND_KEY, friend);
-      setTab("stats");
-      sessionStorage.setItem("kaytadan-stats", "friends");
+      setTab("together");
+      sessionStorage.setItem(TOGETHER_KEY, "friends");
     }
     if (invite) {
       setAuth({ mode: "register", invite });
@@ -78,13 +112,16 @@ export function App() {
       setAuth({ mode: "reset", token: reset });
       setTab("me");
     }
-    const t = q.get("tab");
-    if (t === "study" || t === "decks" || t === "stats" || t === "me") setTab(t);
+    const t = TAB_OF[q.get("tab") ?? ""];
+    if (t) setTab(t);
     if (q.get("action") === "add") setWordSheet({});
     if (location.pathname === "/share") {
-      setWordSheet({ word: sharedWord(q.get("text") || q.get("title") || "") });
+      // a word becomes a card; a longer text goes to "Добавить материал"
+      const shared = (q.get("text") || q.get("title") || "").trim();
+      if (shared.length > 60 || shared.split(" ").length > 6 || shared.split("\n").length > 2) setAdd({ text: shared });
+      else setWordSheet({ word: sharedWord(shared) });
     }
-    if (invite || reset || friend || room || q.size || location.pathname !== "/") history.replaceState(null, "", "/");
+    if (invite || reset || friend || room || q.size || location.pathname !== "/") history.replaceState(history.state, "", "/");
   }, []);
 
   // "add me as a friend" link: send the request as soon as we know who is signed in
@@ -113,8 +150,8 @@ export function App() {
       .then((r) => {
         toast(`Вы в комнате «${r.name}»`);
         sessionStorage.setItem(OPEN_ROOM_KEY, r.id);
-        sessionStorage.setItem("kaytadan-stats", "rooms");
-        setTab("stats");
+        sessionStorage.setItem(TOGETHER_KEY, "rooms");
+        setTab("together");
         window.dispatchEvent(new Event(OPEN_ROOM_EVENT));
       })
       .catch((e) => toast(e instanceof ApiError ? e.message : "Не удалось войти в комнату"));
@@ -145,9 +182,24 @@ export function App() {
     setTab(t);
     haptic(5);
   };
+  const openTopic = (id: string) => {
+    pickDeck(id);
+    openPage({ tab: "topics", topic: id });
+  };
+  const study = (scope: string) => {
+    if (scope !== "all") pickDeck(scope);
+    openPage({ ...view, study: scope });
+  };
+  /** new cards were saved: show the topic they are in */
+  const added = (id: string) => {
+    setAdd(null);
+    pickDeck(id);
+    if (!(view.topic === id && !view.study)) openPage({ tab: "topics", topic: id });
+  };
+  const login = () => setAuth({ mode: "login" });
 
-  const tabs: [Tab, string, typeof IconCards][] = [["study", "Учить", IconCards], ["decks", "Колоды", IconDecks]];
-  const tabs2: [Tab, string, typeof IconCards][] = [["stats", "Прогресс", IconChart], ["me", "Настройки", IconUser]];
+  const tabs: [Tab, string, typeof IconCards][] = [["today", "Сегодня", IconCards], ["topics", "Темы", IconDecks]];
+  const tabs2: [Tab, string, typeof IconCards][] = [["together", "Вместе", IconPeople], ["me", "Я", IconUser]];
   const tabBtn = ([t, label, Icon]: [Tab, string, typeof IconCards]) => (
     <button key={t} className="tab" aria-current={tab === t ? "page" : undefined} onClick={() => go(t)}>
       <Icon width={24} height={24} />
@@ -157,55 +209,82 @@ export function App() {
 
   return (
     <div className="shell">
-      <main className="screen" key={tab}>
-        {tab === "study" && allDecks && (
-          <Study
-            deck={current}
-            decks={decks}
-            onPickDeck={pickDeck}
-            onEdit={(card) => setWordSheet({ card })}
-            onAddWords={() => setWordSheet({})}
-            onGoDecks={() => go("decks")}
-            onPractice={(mode) => setPractice({ mode: mode ?? null })}
+      <main className="screen" key={`${tab}:${view.topic ?? ""}:${view.study ? "study" : ""}:${view.page ?? ""}`}>
+        {view.study ? (
+          allDecks && (
+            <Study
+              scope={view.study}
+              decks={decks}
+              onScope={(scope) => { if (scope !== "all") pickDeck(scope); show({ ...view, study: scope }, "replace"); }}
+              onBack={back}
+              onEdit={(card) => setWordSheet({ card })}
+              onAdd={() => setAdd({ topicId: view.study === "all" ? undefined : view.study })}
+              onPractice={(mode) => setPractice({ mode: mode ?? null })}
+            />
+          )
+        ) : tab === "today" ? (
+          <Today
+            onStudy={study}
+            onAdd={() => setAdd({})}
+            onTopics={() => go("topics")}
+            onTest={() => setTestOpen(true)}
+            onPractice={() => setPractice({ mode: null })}
+            onStats={() => openPage({ tab: "me", page: "stats" })}
           />
+        ) : tab === "topics" ? (
+          view.topic ? (
+            <Topic
+              deckId={view.topic}
+              onBack={back}
+              onStudy={() => study(view.topic!)}
+              onTest={() => setTestOpen(true)}
+              onPractice={() => setPractice({ mode: null })}
+              onAdd={() => setAdd({ topicId: view.topic })}
+              onEditTopic={(deck) => setDeckSheet({ deck })}
+              onEditCard={(card) => setWordSheet({ card })}
+            />
+          ) : (
+            <Topics
+              onOpen={(d) => openTopic(d.id)}
+              onNewDeck={() => setDeckSheet({})}
+              onEditDeck={(deck) => setDeckSheet({ deck })}
+              onAdd={() => setAdd({})}
+              onEnrich={() => setEnrichOpen(true)}
+            />
+          )
+        ) : tab === "together" ? (
+          <Together onLogin={login} onStudy={study} />
+        ) : (
+          <Me page={view.page} onPage={(page) => openPage({ tab: "me", page })} onBack={back} onAuth={(mode) => setAuth({ mode })} />
         )}
-        {tab === "decks" && (
-          <Decks
-            onOpen={(d) => {
-              if (d.archived) updateDeck(d.id, { archived: false });
-              pickDeck(d.id);
-              go("study");
-            }}
-            onNewDeck={() => setDeckSheet({})}
-            onEditDeck={(deck) => setDeckSheet({ deck })}
-            onImport={() => setImportOpen(true)}
-            onFromDoc={() => setDocOpen(true)}
-            onTest={() => setPractice({ mode: null })}
-            onEnrich={() => setEnrichOpen(true)}
-          />
-        )}
-        {tab === "stats" && <Stats onLogin={() => setAuth({ mode: "login" })} onStudy={(id) => { pickDeck(id); setTab("study"); }} />}
-        {tab === "me" && <Profile onAuth={(mode) => setAuth({ mode })} />}
       </main>
 
       <nav className="tabs" aria-label="Разделы">
         <span className="tab-brand" aria-hidden="true">Kaytadan</span>
         {tabs.map(tabBtn)}
-        <button className="fab" aria-label="Добавить слово" onClick={() => (decks.length ? setWordSheet({}) : setDeckSheet({}))}>
+        <button className="fab" aria-label="Добавить материал" onClick={() => setAdd({ topicId: view.topic })}>
           <IconPlus width={24} height={24} />
-          <span className="fab-label" aria-hidden="true">Добавить слово</span>
+          <span className="fab-label" aria-hidden="true">Добавить</span>
         </button>
         {tabs2.map(tabBtn)}
       </nav>
 
       <WordSheet open={!!wordSheet} card={wordSheet?.card} initialWord={wordSheet?.word} decks={decks} defaultDeckId={current?.id} onClose={() => setWordSheet(null)} />
-      <ImportSheet open={importOpen} decks={decks} onClose={() => setImportOpen(false)} onDone={(id) => { pickDeck(id); setTab("decks"); }} />
+      <AddSheet
+        open={!!add}
+        decks={decks}
+        topicId={add?.topicId}
+        initialText={add?.text}
+        onClose={() => setAdd(null)}
+        onDone={added}
+        onManual={() => { setAdd(null); if (decks.length) setWordSheet({}); else setDeckSheet({}); }}
+        onLogin={() => { setAdd(null); login(); }}
+      />
       <AuthSheet request={auth} onClose={() => setAuth(null)} />
       <EnrichSheet open={enrichOpen} onClose={() => setEnrichOpen(false)} />
-      <DocSheet open={docOpen} decks={decks} onClose={() => setDocOpen(false)} onDone={(id) => { pickDeck(id); setTab("decks"); }} onLogin={() => { setDocOpen(false); setAuth({ mode: "login" }); }} />
       <PracticeSheet open={!!practice} decks={decks} defaultDeckId={current?.id} startMode={practice?.mode} onClose={() => setPractice(null)} onTest={() => { setPractice(null); setTestOpen(true); }} />
-      <TestSheet open={testOpen} decks={decks} defaultDeckId={current?.id} onClose={() => setTestOpen(false)} onLogin={() => { setTestOpen(false); setAuth({ mode: "login" }); }} />
-      <DeckSheet open={!!deckSheet} deck={deckSheet?.deck} onClose={() => setDeckSheet(null)} onCreated={pickDeck} />
+      <TestSheet open={testOpen} decks={decks} defaultDeckId={current?.id} onClose={() => setTestOpen(false)} onLogin={() => { setTestOpen(false); login(); }} />
+      <DeckSheet open={!!deckSheet} deck={deckSheet?.deck} onClose={() => setDeckSheet(null)} onCreated={openTopic} />
     </div>
   );
 }

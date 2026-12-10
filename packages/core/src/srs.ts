@@ -121,7 +121,7 @@ export function buildQueue(cards: Card[], now: number, dailyNew: number, newDone
     .sort((a, b) => a.due - b.due);
 }
 
-function interleave<T>(a: T[], b: T[]): T[] {
+export function interleave<T>(a: T[], b: T[]): T[] {
   const out: T[] = [];
   const step = b.length ? Math.max(1, Math.floor(a.length / b.length)) : 0;
   let j = 0;

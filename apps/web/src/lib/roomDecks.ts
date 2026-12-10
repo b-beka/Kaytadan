@@ -38,7 +38,7 @@ export async function copyRoomDeck(roomId: string, deckId: string): Promise<stri
 /** Bring a copy up to date: new cards are added, edited ones change (keeping progress), removed ones go. */
 export async function updateCopy(localDeckId: string): Promise<{ added: number; changed: number; removed: number }> {
   const deck = await db.decks.get(localDeckId);
-  if (!deck?.source) throw new Error("Это не копия колоды из комнаты");
+  if (!deck?.source) throw new Error("Это не копия темы из комнаты");
   const { room, deck: shared } = deck.source;
   const d = await api<Changes>(`/api/rooms/${room}/decks/${shared}/changes`);
   const now = stamp();

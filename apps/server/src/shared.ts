@@ -100,7 +100,7 @@ export function makeShared(db: DB) {
 
   const deckOf = (roomId: string, deckId: string) => {
     const d = q.deck.get(deckId, roomId) as DeckRow | undefined;
-    if (!d) throw new SharedError(404, "Колода не найдена");
+    if (!d) throw new SharedError(404, "Тема не найдена");
     return d;
   };
   const tally = (pid: number) => q.tally.get(pid) as { yes: number; no: number };
@@ -149,10 +149,10 @@ export function makeShared(db: DB) {
     },
 
     add(roomId: string, userId: string, deck: { name: string; lang?: string; kind?: string; cards: Record<string, unknown>[] }, now: number) {
-      if ((q.deckCount.get(roomId) as { n: number }).n >= MAX_DECKS) throw new SharedError(409, `В комнате уже ${MAX_DECKS} колод`);
+      if ((q.deckCount.get(roomId) as { n: number }).n >= MAX_DECKS) throw new SharedError(409, `В комнате уже ${MAX_DECKS} тем`);
       const cards = deck.cards.map(cleanCard).filter((c): c is SharedCard => !!c);
-      if (!cards.length) throw new SharedError(400, "В колоде нет карточек");
-      if (cards.length > MAX_CARDS) throw new SharedError(400, `Слишком большая колода: максимум ${MAX_CARDS} карточек`);
+      if (!cards.length) throw new SharedError(400, "В теме нет карточек");
+      if (cards.length > MAX_CARDS) throw new SharedError(400, `Слишком большая тема: максимум ${MAX_CARDS} карточек`);
       const id = randomUUID();
       tx(db, () => {
         q.insertDeck.run(id, roomId, deck.name.trim().slice(0, 200), deck.lang ?? null, deck.kind === "subject" ? "subject" : null, userId, now);
@@ -164,7 +164,7 @@ export function makeShared(db: DB) {
     /** Removing a whole deck is not voted on: the person who added it or the room admin does it. */
     remove(roomId: string, deckId: string, userId: string, manage: boolean) {
       const d = deckOf(roomId, deckId);
-      if (d.added_by !== userId && !manage) throw new SharedError(403, "Убрать колоду может тот, кто её добавил, или админ комнаты");
+      if (d.added_by !== userId && !manage) throw new SharedError(403, "Убрать тему может тот, кто её добавил, или админ комнаты");
       q.removeDeck.run(deckId);
     },
 
@@ -204,7 +204,7 @@ export function makeShared(db: DB) {
 
     propose(roomId: string, deckId: string, author: { id: string; isRoomAdmin: boolean }, p: { action: Action; cardId?: string; card?: Record<string, unknown> }, now: number) {
       deckOf(roomId, deckId);
-      if ((q.openCount.get(deckId) as { n: number }).n >= MAX_OPEN) throw new SharedError(429, "Слишком много открытых голосований в этой колоде");
+      if ((q.openCount.get(deckId) as { n: number }).n >= MAX_OPEN) throw new SharedError(429, "Слишком много открытых голосований в этой теме");
       let data: string | null = null;
       if (p.action !== "delete") {
         const c = p.card ? cleanCard(p.card) : null;
@@ -216,7 +216,7 @@ export function makeShared(db: DB) {
         if (!card || card.deleted) throw new SharedError(404, "Карточка не найдена");
         if (p.action === "edit" && data === card.data) throw new SharedError(400, "Ничего не изменилось");
         if (p.action === "delete" && (q.cardCount.get(deckId) as { n: number }).n <= 1) throw new SharedError(400, "Нельзя удалить последнюю карточку");
-      } else if ((q.cardCount.get(deckId) as { n: number }).n >= MAX_CARDS) throw new SharedError(409, `В колоде уже ${MAX_CARDS} карточек`);
+      } else if ((q.cardCount.get(deckId) as { n: number }).n >= MAX_CARDS) throw new SharedError(409, `В теме уже ${MAX_CARDS} карточек`);
       const id = tx(db, () => {
         const pid = Number(q.insertProposal.run(deckId, author.id, author.isRoomAdmin ? 1 : 0, p.action, p.action === "add" ? null : p.cardId!, data, now).lastInsertRowid);
         // the author is for their own change

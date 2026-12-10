@@ -81,7 +81,7 @@ export function makePush(db: DB, dataDir: string, subject: string, send?: PushSe
     unsubscribe: (userId: string, endpoint: string) => q.dropMine.run(endpoint, userId),
     async test(userId: string): Promise<number> {
       let ok = 0;
-      for (const r of q.mine.all(userId) as Row[]) if (await sendTo(r, { title: "Kaytadan", body: "Напоминания работают", url: "/?tab=study" })) ok++;
+      for (const r of q.mine.all(userId) as Row[]) if (await sendTo(r, { title: "Kaytadan", body: "Напоминания работают", url: "/?tab=today" })) ok++;
       return ok;
     },
     /** Runs once a minute. */
@@ -92,7 +92,7 @@ export function makePush(db: DB, dataDir: string, subject: string, send?: PushSe
         if (time !== r.time || r.last_day === day) continue;
         q.sent.run(day, r.endpoint);
         if (studiedOn(r.user_id, day, r.tz)) continue;
-        if (await sendTo(r, { title: "Пора повторить слова", body: "Пара минут — и цель на сегодня выполнена.", url: "/?tab=study" })) sent++;
+        if (await sendTo(r, { title: "Пора позаниматься", body: "Пара минут — и цель на сегодня выполнена.", url: "/?tab=today" })) sent++;
       }
       return sent;
     },

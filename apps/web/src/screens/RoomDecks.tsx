@@ -41,15 +41,15 @@ function DeckList({ room, onOpen }: { room: RoomLite; onOpen: (id: string) => vo
   const copies = useLiveQuery(() => db.decks.filter((d) => !d.deleted && d.source?.room === room.id).toArray(), [room.id]);
 
   const load = useCallback(() => {
-    api<{ decks: DeckItem[] }>(`/api/rooms/${room.id}/decks`).then((r) => setDecks(r.decks), (e) => setError(failed(e, "Не удалось загрузить колоды")));
+    api<{ decks: DeckItem[] }>(`/api/rooms/${room.id}/decks`).then((r) => setDecks(r.decks), (e) => setError(failed(e, "Не удалось загрузить темы")));
   }, [room.id]);
   useEffect(load, [load]);
 
   return (
     <section className="block-sec">
-      {room.member && <button className="btn" onClick={() => setSharing(true)}>Поделиться своей колодой</button>}
+      {room.member && <button className="btn" onClick={() => setSharing(true)}>Поделиться своей темой</button>}
       {error && <p className="note" role="alert" style={{ color: "var(--again)" }}>{error}</p>}
-      {decks && !decks.length && <p className="note">Общих колод пока нет. Поделитесь своей — участники смогут учить её и предлагать исправления.</p>}
+      {decks && !decks.length && <p className="note">Общих тем пока нет. Поделитесь своей — участники смогут учить её и предлагать исправления.</p>}
       {!!decks?.length && (
         <div className="list">
           {decks.map((d) => {
@@ -94,7 +94,7 @@ function ShareSheet({ open, roomId, onClose, onDone }: { open: boolean; roomId: 
     setBusy(true);
     try {
       const cards = await db.cards.where("deckId").equals(deck.id).filter((c) => !c.deleted).sortBy("createdAt");
-      if (!cards.length) throw new Error("В этой колоде нет карточек");
+      if (!cards.length) throw new Error("В этой теме нет карточек");
       const r = await api<{ id: string }>(`/api/rooms/${roomId}/decks`, {
         body: { name: deck.name, ...(deck.lang ? { lang: deck.lang } : {}), ...(deck.kind ? { kind: deck.kind } : {}), cards: cards.map(shareable) },
       });
@@ -107,9 +107,9 @@ function ShareSheet({ open, roomId, onClose, onDone }: { open: boolean; roomId: 
           await db.decks.update(deck.id, { source: { room: roomId, deck: r.id, rev: shared.rev }, updatedAt: t });
         });
       } catch {
-        /* sharing worked; the link to the copy can be made later by "Учить эту колоду" */
+        /* sharing worked; the link to the copy can be made later by "Учить эту тему" */
       }
-      toast(`Колода «${deck.name}» теперь в комнате`);
+      toast(`Тема «${deck.name}» теперь в комнате`);
       onDone(r.id);
     } catch (e) {
       toast(failed(e, (e as Error).message || "Не получилось поделиться"));
@@ -119,13 +119,13 @@ function ShareSheet({ open, roomId, onClose, onDone }: { open: boolean; roomId: 
   };
 
   return (
-    <Sheet open={open} title="Поделиться колодой" onClose={onClose}>
+    <Sheet open={open} title="Поделиться темой" onClose={onClose}>
       {decks && !decks.length ? (
-        <p className="note">Нет своих колод, которыми можно поделиться.</p>
+        <p className="note">Нет своих тем, которыми можно поделиться.</p>
       ) : (
         <div style={{ display: "grid", gap: 14 }}>
           <div className="field">
-            <label htmlFor="share-deck">Колода</label>
+            <label htmlFor="share-deck">Тема</label>
             <select id="share-deck" value={pick} onChange={(e) => setPick(e.target.value)}>
               {decks?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
@@ -162,7 +162,7 @@ function SharedDeck({ room, deckId, onBack, onStudy }: { room: RoomLite; deckId:
       setDeck(await api<DeckView>(`/api/rooms/${room.id}/decks/${deckId}`));
       setError("");
     } catch (e) {
-      setError(failed(e, "Не удалось открыть колоду"));
+      setError(failed(e, "Не удалось открыть тему"));
     }
   }, [room.id, deckId]);
   useEffect(() => {
@@ -191,19 +191,19 @@ function SharedDeck({ room, deckId, onBack, onStudy }: { room: RoomLite; deckId:
       if (copy) {
         if (copy.source!.rev < (deck?.rev ?? 0)) {
           const r = await updateCopy(copy.id);
-          toast(r.added + r.changed + r.removed ? `Колода обновлена: +${r.added}, изменено ${r.changed}, убрано ${r.removed}` : "Колода обновлена");
+          toast(r.added + r.changed + r.removed ? `Тема обновлена: +${r.added}, изменено ${r.changed}, убрано ${r.removed}` : "Тема обновлена");
         }
         onStudy(copy.id);
       } else {
         const id = await copyRoomDeck(room.id, deckId);
-        toast("Колода добавлена к вашим");
+        toast("Тема добавлена к вашим");
         onStudy(id);
       }
     });
 
   if (error) return (
     <section className="block-sec">
-      <button className="link-btn" onClick={onBack} style={{ justifySelf: "start" }}>← К колодам комнаты</button>
+      <button className="link-btn" onClick={onBack} style={{ justifySelf: "start" }}>← К темам комнаты</button>
       <p className="note" role="alert" style={{ color: "var(--again)" }}>{error}</p>
     </section>
   );
@@ -219,7 +219,7 @@ function SharedDeck({ room, deckId, onBack, onStudy }: { room: RoomLite; deckId:
   return (
     <div className="friends">
       <div className="room-head sub">
-        <button className="icon-btn" onClick={onBack} aria-label="К колодам комнаты"><IconBack /></button>
+        <button className="icon-btn" onClick={onBack} aria-label="К темам комнаты"><IconBack /></button>
         <div className="t">
           <b>{deck.name}</b>
           <small>{deck.cards.length} {plural(deck.cards.length, "карточка", "карточки", "карточек")}</small>
@@ -228,11 +228,11 @@ function SharedDeck({ room, deckId, onBack, onStudy }: { room: RoomLite; deckId:
 
       <section className="block-sec">
         <button className="btn primary" disabled={busy} onClick={study}>
-          {!copy ? "Учить эту колоду" : outdated ? "Обновить и учить" : "Учить (колода уже у вас)"}
+          {!copy ? "Учить эту тему" : outdated ? "Обновить и учить" : "Учить (тема уже у вас)"}
         </button>
         <small className="note">
           {!copy
-            ? "Колода появится среди ваших, прогресс будет ваш собственный."
+            ? "Тема появится среди ваших, прогресс будет ваш собственный."
             : outdated
               ? "Комната приняла новые правки. Обновление сохранит ваш прогресс."
               : "Принятые правки можно будет подтянуть этой же кнопкой."}
@@ -283,8 +283,8 @@ function SharedDeck({ room, deckId, onBack, onStudy }: { room: RoomLite; deckId:
 
       {canRemove && (
         <button className="btn danger" disabled={busy}
-          onClick={() => confirm(`Убрать колоду «${deck.name}» из комнаты? Копии у участников останутся.`) && run(async () => { await api(`/api/rooms/${room.id}/decks/${deckId}/delete`, { body: {} }); onBack(); }, "Колода убрана из комнаты")}>
-          Убрать колоду из комнаты
+          onClick={() => confirm(`Убрать тему «${deck.name}» из комнаты? Копии у участников останутся.`) && run(async () => { await api(`/api/rooms/${room.id}/decks/${deckId}/delete`, { body: {} }); onBack(); }, "Тема убрана из комнаты")}>
+          Убрать тему из комнаты
         </button>
       )}
 

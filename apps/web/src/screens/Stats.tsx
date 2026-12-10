@@ -1,48 +1,13 @@
-import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { startOfDay } from "@kaytadan/core";
 import { db } from "../lib/db";
 import { plural } from "../lib/ui";
-import { Friends } from "./Friends";
-import { OPEN_ROOM_EVENT, Rooms } from "./Rooms";
 
 const DAY = 86_400_000;
 const WEEKDAYS = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
 
-type View = "me" | "friends" | "rooms";
-const VIEWS: View[] = ["me", "friends", "rooms"];
-
-/** Progress tab: the user's own numbers, friends and the rating, or rooms. */
-export function Stats({ onLogin, onStudy }: { onLogin: () => void; onStudy: (deckId: string) => void }) {
-  const read = () => {
-    const v = sessionStorage.getItem("kaytadan-stats") as View;
-    return VIEWS.includes(v) ? v : "me";
-  };
-  const [view, setView] = useState<View>(read);
-  // a room link switches here while the tab is already open
-  useEffect(() => {
-    const on = () => setView(read());
-    window.addEventListener(OPEN_ROOM_EVENT, on);
-    return () => window.removeEventListener(OPEN_ROOM_EVENT, on);
-  }, []);
-  const pick = (v: View) => {
-    setView(v);
-    sessionStorage.setItem("kaytadan-stats", v);
-  };
-  return (
-    <>
-      <div className="scr-head"><h2>Прогресс</h2></div>
-      <div className="seg" role="group" aria-label="Раздел" style={{ ["--n" as string]: 3, marginBottom: 14 }}>
-        <button aria-pressed={view === "me"} onClick={() => pick("me")}>Мой</button>
-        <button aria-pressed={view === "friends"} onClick={() => pick("friends")}>Друзья</button>
-        <button aria-pressed={view === "rooms"} onClick={() => pick("rooms")}>Комнаты</button>
-      </div>
-      {view === "me" ? <MyStats /> : view === "friends" ? <Friends onLogin={onLogin} /> : <Rooms onLogin={onLogin} onStudy={onStudy} />}
-    </>
-  );
-}
-
-function MyStats() {
+/** The user's own numbers: streak, activity, forecast, difficult cards. */
+export function MyStats() {
   const reviews = useLiveQuery(() => db.reviews.filter((r) => !r.deleted).toArray(), []);
   const cards = useLiveQuery(() => db.cards.toArray(), []);
   const decks = useLiveQuery(() => db.decks.toArray(), []);
@@ -92,7 +57,7 @@ function MyStats() {
     <>
       <div className="tiles">
         <div className="tile-stat"><b className="num">{streak}</b><span>{plural(streak, "день", "дня", "дней")} подряд</span></div>
-        <div className="tile-stat"><b className="num">{live.length}</b><span>{plural(live.length, "слово", "слова", "слов")} · выучено {known}</span></div>
+        <div className="tile-stat"><b className="num">{live.length}</b><span>{plural(live.length, "карточка", "карточки", "карточек")} · выучено {known}</span></div>
         <div className="tile-stat"><b className="num">{accuracy === null ? "—" : `${accuracy}%`}</b><span>вспомнили за 30 дней</span></div>
         <div className="tile-stat"><b className="num">{todayCount}</b><span>{plural(todayCount, "ответ", "ответа", "ответов")} сегодня</span></div>
       </div>
@@ -117,7 +82,7 @@ function MyStats() {
         </div>
       </div>
       <div className="block">
-        <h3>Трудные слова <small>чаще всего «Снова» за 30 дней</small></h3>
+        <h3>Трудные карточки <small>чаще всего «Снова» за 30 дней</small></h3>
         {leeches.length ? (
           <div className="leech">
             {leeches.map((c) => (
@@ -125,7 +90,7 @@ function MyStats() {
             ))}
           </div>
         ) : (
-          <p className="note">Пока нет — слова, которые вы забываете, появятся здесь.</p>
+          <p className="note">Пока нет. Карточки, которые вы забываете, появятся здесь.</p>
         )}
       </div>
     </>

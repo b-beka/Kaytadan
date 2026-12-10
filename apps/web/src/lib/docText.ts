@@ -32,6 +32,6 @@ export async function readDocText(file: File, opts: { lines?: boolean } = {}): P
   text = opts.lines
     ? text.split(/\r?\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n")
     : text.replace(/\s+/g, " ").trim();
-  if (text.length < 50) throw new Error("В файле почти нет текста. Если это скан, текст из картинок не читается");
+  if (text.length < (opts.lines && !name.endsWith(".pdf") ? 1 : 50)) throw new Error("В файле почти нет текста. Если это скан, текст из картинок не читается");
   return text;
 }
