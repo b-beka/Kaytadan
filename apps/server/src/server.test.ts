@@ -233,6 +233,63 @@ describe("review fixes", () => {
   });
 });
 
+describe("members' progress for the administrator", () => {
+  const DAY = 86_400_000;
+  const sync = (cookie: string, changes: object[]) =>
+    app.inject({ method: "POST", url: "/api/sync", payload: { since: 0, changes }, headers: { cookie: `${COOKIE}=${cookie}` } });
+  async function setUp() {
+    const a = await admin();
+    const b = sessionOf(await post("/api/auth/register", { login: "bek", password: "password1", invite: await invite(a) }));
+    const deck = (id: string, name: string, extra = {}) => ({ kind: "deck", id, data: { id, name, createdAt: clock, updatedAt: clock, ...extra } });
+    const card = (id: string, deckId: string, extra = {}) =>
+      ({ kind: "card", id, data: { ...makeCard(deckId, { word: `секрет-${id}`, translation: "x" }, clock), id, ...extra } });
+    const review = (id: string, at: number, grade: number) =>
+      ({ kind: "review", id, data: { id, cardId: "c1", deckId: "d1", grade, at, interval: 1, ease: 2.5, state: "rev", updatedAt: at } });
+    const res = await sync(b, [
+      deck("d1", "Биология", { exam: "2026-12-20" }), deck("d2", "Старое", { archived: true }), deck("d3", "Удалённая", { deleted: true }),
+      card("c1", "d1", { state: "rev", interval: 30 }), card("c2", "d1", { state: "rev", interval: 3 }), card("c3", "d1"), card("c4", "d3"), card("c5", "d1", { deleted: true }),
+      review("r1", clock - 1000, 2), review("r2", clock - DAY, 0), review("r3", clock - 40 * DAY, 2),
+    ]);
+    expect(res.json().rejected).toEqual([]);
+    return { a, b };
+  }
+
+  it("only the administrator can look", async () => {
+    const { a, b } = await setUp();
+    const id = (await get("/api/me", b)).json().user.id as string;
+    expect((await get("/api/admin/people")).statusCode).toBe(401);
+    expect((await get("/api/admin/people", b)).statusCode).toBe(403);
+    expect((await get(`/api/admin/people/${id}`, b)).statusCode).toBe(403);
+    expect((await get("/api/admin/people/nobody", a)).statusCode).toBe(404);
+  });
+
+  it("lists everyone with numbers, also those who hide from friends", async () => {
+    const { a, b } = await setUp();
+    await post("/api/friends/profile", { hidden: true }, b);
+    const { people } = (await get("/api/admin/people", a)).json();
+    expect(people).toHaveLength(2);
+    expect(people.find((p: { login: string }) => p.login === "bek")).toMatchObject({
+      isAdmin: false, hidden: true, devices: 1, topics: 2, cards: 3, stats: { learned: 2, reviews7: 2, correct7: 1, streak: 2 },
+    });
+    expect(people.find((p: { login: string }) => p.login === "aigerim")).toMatchObject({ isAdmin: true, topics: 0, cards: 0, stats: { learned: 0, lastAt: null } });
+  });
+
+  it("shows one person in detail, without the text of cards or exam dates", async () => {
+    const { a, b } = await setUp();
+    const id = (await get("/api/me", b)).json().user.id as string;
+    const res = await get(`/api/admin/people/${id}`, a);
+    const p = res.json();
+    expect(p).toMatchObject({ reviews: 3, activeDays: 3, materials: 0, friends: 0, rooms: [], stages: { fresh: 1, learning: 0, young: 1, strong: 1, total: 3 }, memory: { answers: 2, percent: null } });
+    expect(p.topicList).toEqual([
+      { id: "d1", name: "Биология", archived: false, cards: 3, learned: 2 },
+      { id: "d2", name: "Старое", archived: true, cards: 0, learned: 0 },
+    ]);
+    expect(p.days).toHaveLength(14);
+    expect(p.days.slice(-2).map((d: { n: number }) => d.n)).toEqual([1, 1]);
+    expect(res.body).not.toMatch(/секрет|2026-12-20|password|hash/);
+  });
+});
+
 describe("admin tools", () => {
   it("reset link works once, ends sessions and logs in", async () => {
     const a = await admin();

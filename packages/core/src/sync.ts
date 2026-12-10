@@ -127,7 +127,7 @@ export function isValidRecord(kind: SyncKind, id: string, d: unknown): d is Sync
   if (r.id !== id || !isStr(id, 64)) return false;
   switch (kind) {
     case "deck":
-      return isStr(r.name, 200) && isNum(r.createdAt) && isNum(r.updatedAt);
+      return isStr(r.name, 200) && isNum(r.createdAt) && isNum(r.updatedAt) && (r.exam === undefined || isStr(r.exam, 10));
     case "card":
       return isStr(r.word, 500) && isStr(r.deckId, 64) && STATES.includes(r.state as CardState) &&
         [r.due, r.interval, r.ease, r.reps, r.lapses, r.step, r.createdAt, r.updatedAt].every(isNum) &&

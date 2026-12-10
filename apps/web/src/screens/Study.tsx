@@ -106,6 +106,7 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
         inScope.map((d) => ({
           cards: cards.filter((c) => c.deckId === d.id),
           newDone: today.filter((r) => r.deckId === d.id && r.state === "new").length,
+          exam: d.exam,
         })),
         now,
         prefs.dailyNew,

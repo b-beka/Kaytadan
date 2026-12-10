@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { activityLevel, addDays, cardStages, hardCards, recall, repeatPlan, startOfDay, streaks, type Card, type PracticeItem, type Stages } from "@kaytadan/core";
+import { activityLevel, addDays, cardStages, examPlan, recall, repeatPlan, startOfDay, streaks, weakCards, type Card, type PracticeItem, type Stages } from "@kaytadan/core";
 import { db } from "../lib/db";
 import { useNow } from "../lib/plan";
 import { plural } from "../lib/ui";
+import { practiceItems, weakText } from "../lib/weak";
 
 const WEEKDAYS = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
 const WEEKS = 15;
@@ -51,7 +52,9 @@ export function MyStats({ onEditCard, onPractice }: Props) {
   const stages = cardStages(live);
   const memory = recall(reviews, monthAgo);
 
-  const plan = repeatPlan(active, now);
+  // topics with an exam ahead bring some repetitions forward
+  const exams = new Map(decks.filter((d) => d.exam).map((d) => [d.id, examPlan(active.filter((c) => c.deckId === d.id), now, d.exam, 0, 0)]));
+  const plan = repeatPlan(active, now, 7, (c) => exams.get(c.deckId)?.due(c) ?? c.due);
   const planMax = Math.max(1, ...plan.map((p) => p.n));
   const later = plan.slice(1).reduce((a, p) => a + p.n, 0);
 
@@ -69,10 +72,8 @@ export function MyStats({ onEditCard, onPractice }: Props) {
   });
   const monthName = (m: number) => new Date(2026, m, 1).toLocaleDateString("ru-RU", { month: "short" }).replace(".", "");
 
-  const hard = hardCards(active, reviews, monthAgo);
-  const practice: PracticeItem[] = hard
-    .filter(({ card }) => card.word.trim() && card.translation?.trim())
-    .map(({ card }) => ({ id: card.id, q: card.word.trim(), a: card.translation!.trim(), example: card.example, audioUrl: card.audioUrl, lang: deckOf.get(card.deckId)?.lang }));
+  const weak = weakCards(active, reviews, monthAgo);
+  const practice = practiceItems(weak.map((w) => w.card), decks).slice(0, 20);
 
   return (
     <div className="stats">
@@ -168,21 +169,21 @@ export function MyStats({ onEditCard, onPractice }: Props) {
       </section>
 
       <section className="block">
-        <h3>Трудные карточки <small>за 30 дней</small></h3>
-        {hard.length ? (
+        <h3>Слабые места <small>за 30 дней</small></h3>
+        {weak.length ? (
           <>
             <div className="weak-list">
-              {hard.map(({ card, misses }) => (
-                <button key={card.id} onClick={() => onEditCard(card)}>
-                  <span><b>{card.word}</b><small>{card.translation || "без перевода"}</small></span>
-                  <span className="muted num">забыли {misses} {plural(misses, "раз", "раза", "раз")}</span>
+              {weak.slice(0, 10).map((w) => (
+                <button key={w.card.id} onClick={() => onEditCard(w.card)}>
+                  <span><b>{w.card.word}</b><small>{w.card.translation || "без перевода"}</small></span>
+                  <span className="muted num">{weakText(w)}</span>
                 </button>
               ))}
             </div>
-            {practice.length >= 2 && <button className="btn" onClick={() => onPractice(practice)}>Потренировать трудные</button>}
+            {practice.length >= 2 && <button className="btn" onClick={() => onPractice(practice)}>Потренировать</button>}
           </>
         ) : (
-          <p className="note">Пока нет. Здесь появятся карточки, которые вы забыли два раза или больше.</p>
+          <p className="note">Пока нет. Здесь появятся карточки, которые вы забыли при повторении или не ответили в тесте.</p>
         )}
       </section>
     </div>

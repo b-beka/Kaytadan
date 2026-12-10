@@ -14,6 +14,7 @@ import { GenError, makeGenerator, MAX_TEXT_CHARS, MAX_USAGE_ITEMS, type CheckIte
 import { makeMedia, MEDIA_MAX_BYTES, MEDIA_TYPES, isHash } from "./media.ts";
 import { makePush, validTz, type PushSend, type PushSub } from "./push.ts";
 import { makeSocial, SocialError } from "./social.ts";
+import { makePeople } from "./people.ts";
 import { makeRooms, MAX_MESSAGE, RoomError } from "./rooms.ts";
 import { makeShared, MAX_CARDS, SharedError } from "./shared.ts";
 import { isValidRecord, SYNC_KINDS, type SyncChange } from "@kaytadan/core";
@@ -79,6 +80,7 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   const now = opts.now ?? Date.now;
   const repo = makeRepo(db);
   const social = makeSocial(db);
+  const people = makePeople(db, social);
   const rooms = makeRooms(db, { maxMembers: cfg.roomMaxMembers, perUser: cfg.roomsPerUser });
   const shared = makeShared(db);
   const sync = makeSync(db);
@@ -785,6 +787,18 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   app.get("/api/admin/users", async (req) => {
     needAdmin(req);
     return { users: repo.listUsers() };
+  });
+
+  // everyone with their study numbers; one person in detail
+  app.get("/api/admin/people", async (req) => {
+    needAdmin(req);
+    return { people: people.list(now()) };
+  });
+  app.get<{ Params: { id: string } }>("/api/admin/people/:id", async (req) => {
+    needAdmin(req);
+    const p = people.one(req.params.id, now());
+    if (!p) throw new HttpError(404, "Пользователь не найден");
+    return p;
   });
 
   app.delete<{ Params: { id: string } }>("/api/admin/users/:id", async (req) => {

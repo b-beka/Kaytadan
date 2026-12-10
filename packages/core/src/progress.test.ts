@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activityLevel, addDays, cardStages, dayLoad, hardCards, makeCard, recall, repeatPlan, startOfDay, streaks, type Card, type Review } from "./index.ts";
+import { activityLevel, addDays, cardStages, dayLoad, makeCard, recall, repeatPlan, startOfDay, streaks, type Card, type Review } from "./index.ts";
 
 const now = new Date(2026, 11, 10, 23, 30).getTime();
 const today = startOfDay(now);
@@ -46,12 +46,5 @@ describe("progress", () => {
 
   it("activity steps are fixed", () => {
     expect([0, 1, 14, 15, 40, 80, 500].map(activityLevel)).toEqual([0, 1, 1, 2, 3, 4, 4]);
-  });
-
-  it("hard cards: forgotten twice or more, first showings do not count", () => {
-    const a = card(), b = card(), c = card();
-    const miss = (x: Card, k: number, patch: Partial<Review> = {}) => Array.from({ length: k }, () => review({ cardId: x.id, grade: 0, ...patch }));
-    const list = hardCards([a, b, c], [...miss(a, 2), ...miss(b, 3), ...miss(c, 1), ...miss(c, 5, { state: "new" }), ...miss(a, 4, { at: at(-40) })], addDays(today, -30));
-    expect(list.map((x) => [x.card.id, x.misses])).toEqual([[b.id, 3], [a.id, 2]]);
   });
 });

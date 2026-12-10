@@ -1,7 +1,9 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { addDays, sessionMinutes, startOfDay, streaks, type DayLoad } from "@kaytadan/core";
+import { addDays, sessionMinutes, startOfDay, streaks, type DayLoad, type PracticeItem } from "@kaytadan/core";
+import { examIn } from "../components/ExamSheet";
 import { db } from "../lib/db";
 import { usePlan } from "../lib/plan";
+import { practiceItems, useWeak } from "../lib/weak";
 import { plural } from "../lib/ui";
 
 const WEEK = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
@@ -16,16 +18,18 @@ export function loadText(l: DayLoad): string {
 
 interface Props {
   onStudy: (scope: string) => void;
+  onTopic: (id: string) => void;
   onAdd: () => void;
   onTopics: () => void;
   onTest: () => void;
-  onPractice: () => void;
+  onPractice: (items?: PracticeItem[]) => void;
   onStats: () => void;
 }
 
 /** The first screen: what to do today in all topics, one button to start. */
-export function Today({ onStudy, onAdd, onTopics, onTest, onPractice, onStats }: Props) {
+export function Today({ onStudy, onTopic, onAdd, onTopics, onTest, onPractice, onStats }: Props) {
   const plan = usePlan();
+  const weak = useWeak();
   const date = new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
   const head = (
     <div className="scr-head">
@@ -53,6 +57,8 @@ export function Today({ onStudy, onAdd, onTopics, onTest, onPractice, onStats }:
   const done = today.length;
   const right = today.filter((r) => r.grade > 0).length;
   const work = active.filter((t) => t.load.due > 0);
+  const exams = active.filter((t) => t.exam && t.load.total).sort((a, b) => a.exam!.left - b.exam!.left);
+  const hard = practiceItems((weak ?? []).map((w) => w.card), active.map((t) => t.deck)).slice(0, 20);
   const part = done + sum.due ? done / (done + sum.due) : 0;
 
   return (
@@ -90,6 +96,25 @@ export function Today({ onStudy, onAdd, onTopics, onTest, onPractice, onStats }:
         )}
       </section>
 
+      {exams.length > 0 && (
+        <>
+          <div className="label group-title">Экзамены</div>
+          <div className="list">
+            {exams.map(({ deck, load, exam }) => (
+              <button className="item plan-row" key={deck.id} onClick={() => onTopic(deck.id)}>
+                <span>
+                  <b>{deck.name}</b>
+                  <small className="num">
+                    {exam!.fresh ? `Осталось ${exam!.fresh} ${plural(exam!.fresh, "новая", "новые", "новых")} из ${load.total}` : "Все карточки начаты, осталось повторять"}
+                  </small>
+                </span>
+                <span className={`exam-in num ${exam!.left <= 3 ? "soon" : ""}`}>{examIn(exam!.left)}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
       {work.length > 0 && (
         <>
           <div className="label group-title">План по темам</div>
@@ -110,8 +135,13 @@ export function Today({ onStudy, onAdd, onTopics, onTest, onPractice, onStats }:
       <div className="label group-title">Проверить себя</div>
       <div className="btn-row">
         <button className="btn" onClick={onTest}>Тест<small>с оценкой в конце</small></button>
-        <button className="btn" onClick={onPractice}>Тренировки<small>пары, диктант, заучивание</small></button>
+        <button className="btn" onClick={() => onPractice()}>Тренировки<small>пары, диктант, заучивание</small></button>
       </div>
+      {hard.length >= 2 && (
+        <button className="btn weak-go" onClick={() => onPractice(hard)}>
+          Слабые места<small>{hard.length} {plural(hard.length, "карточка, которую", "карточки, которые", "карточек, которые")} вы забываете</small>
+        </button>
+      )}
 
       <div className="label group-title">Неделя</div>
       <Week onStats={onStats} />

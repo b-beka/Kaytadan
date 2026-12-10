@@ -1,3 +1,4 @@
+import { examPlan, type ExamPlan } from "./exam.ts";
 import { buildQueue, interleave, startOfDay } from "./srs.ts";
 import type { Card } from "./types.ts";
 
@@ -12,8 +13,8 @@ export interface DayLoad {
   known: number;
 }
 
-/** Counts today's work in one topic. `newDone`: new cards already introduced in it today. */
-export function dayLoad(cards: Card[], now: number, dailyNew: number, newDone: number): DayLoad {
+/** Counts today's work in one topic. `newDone`: new cards already introduced in it today; `exam`: its plan when there is an exam ahead. */
+export function dayLoad(cards: Card[], now: number, dailyNew: number, newDone: number, exam?: ExamPlan): DayLoad {
   const endOfDay = startOfDay(now) + 86_400_000;
   const l: DayLoad = { total: 0, fresh: 0, learn: 0, rev: 0, due: 0, known: 0 };
   for (const c of cards) {
@@ -23,21 +24,24 @@ export function dayLoad(cards: Card[], now: number, dailyNew: number, newDone: n
     else if (c.state === "learn") l.learn += c.due <= now ? 1 : 0;
     else {
       l.known++;
-      if (c.due < endOfDay) l.rev++;
+      if ((exam ? exam.due(c) : c.due) < endOfDay) l.rev++;
     }
   }
-  l.fresh = Math.min(l.fresh, Math.max(0, dailyNew - newDone));
+  l.fresh = Math.min(l.fresh, Math.max(0, (exam?.perDay ?? dailyNew) - newDone));
   l.due = l.fresh + l.learn + l.rev;
   return l;
 }
 
 /**
- * One study queue over several topics. Each topic keeps its own daily limit of new cards;
+ * One study queue over several topics. Each topic keeps its own daily limit of new cards (larger when its exam is close);
  * cards being learned come first, then repetitions with new cards mixed in.
  * With a single topic the result is the same as buildQueue.
  */
-export function mixedQueue(topics: { cards: Card[]; newDone: number }[], now: number, dailyNew: number): Card[] {
-  const all = topics.flatMap((t) => buildQueue(t.cards, now, dailyNew, t.newDone));
+export function mixedQueue(topics: { cards: Card[]; newDone: number; exam?: string }[], now: number, dailyNew: number): Card[] {
+  const all = topics.flatMap((t) => {
+    const exam = examPlan(t.cards, now, t.exam, dailyNew, t.newDone);
+    return buildQueue(t.cards, now, exam?.perDay ?? dailyNew, t.newDone, exam?.due);
+  });
   const byDue = (a: Card, b: Card) => a.due - b.due;
   const learn = all.filter((c) => c.state === "learn" && c.due <= now).sort(byDue);
   const rev = all.filter((c) => c.state === "rev").sort(byDue);

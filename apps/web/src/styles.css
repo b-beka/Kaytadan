@@ -284,6 +284,15 @@ label.btn { text-align: center; }
 .fc small, .fc em { font: 400 12px/1.35 var(--f-body); color: var(--muted); font-style: normal; }
 .fc em { color: var(--ink); font-weight: 500; }
 .fc .now small { color: var(--ink); font-weight: 600; }
+/* one person's two weeks on the admin page */
+.fc14 { grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; }
+.fc14 em { min-height: 1.35em; }
+.facts { display: grid; gap: 8px; margin: 0; font-size: 14.5px; }
+.facts div { display: flex; justify-content: space-between; gap: 16px; }
+.facts dt { min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+.facts dd { margin: 0; flex: none; max-width: 62%; text-align: right; overflow-wrap: anywhere; }
+.plan-row b small.inline { display: inline; font-weight: 400; }
+.check-row small { display: block; font-size: 12.5px; color: var(--muted); }
 .heat-wrap { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 6px; max-width: 440px; }
 .heat-months { grid-column: 2; display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 3px; height: 15px; }
 .heat-months span, .heat-days span { font-size: 11px; line-height: 15px; color: var(--muted); white-space: nowrap; }
@@ -676,3 +685,13 @@ tr:last-child td { border-bottom: 0; }
 .summary .about-it { font-weight: 500; }
 .src-btn { min-height: 36px; padding: 0 12px; border: 0; background: none; color: var(--muted); font: 500 13px var(--f-body); text-decoration: underline; text-underline-offset: 3px; }
 .src-btn:hover { color: var(--ink); }
+
+/* ===== Exam date and weak spots ===== */
+.topic-more { margin-top: 14px; }
+.exam-plan { display: grid; gap: 6px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); font-size: 14px; line-height: 1.5; }
+.exam-plan b { font-size: 15px; font-weight: 600; }
+.exam-plan p { margin: 0; color: var(--muted); }
+.exam-in { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.exam-in.soon { color: var(--ink); font-weight: 600; }
+.weak-n { font-size: 12.5px; white-space: nowrap; }
+.weak-go { width: 100%; margin-top: 10px; }

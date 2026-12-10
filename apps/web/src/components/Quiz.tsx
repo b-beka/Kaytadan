@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { checkAnswer, shuffle, type Verdict } from "@kaytadan/core";
 import { useMeaningCheck, type Meaning } from "../lib/meaning";
+import { testAnswer } from "../lib/weak";
 
-export interface ChoiceQuestion { q: string; options: string[]; answer: number; explain?: string }
-export interface TypedQuestion { q: string; a: string; explain?: string }
-interface Miss { q: string; right: string; given: string }
+/** `id`: the card the question was made from; its mistakes are shown in "Слабые места" */
+export interface ChoiceQuestion { id?: string; q: string; options: string[]; answer: number; explain?: string }
+export interface TypedQuestion { id?: string; q: string; a: string; explain?: string }
+interface Miss<T = unknown> { q: string; right: string; given: string; from: T }
 
 /** Percent of right answers and a mark on the 5-point scale: 90%+ → 5, 75%+ → 4, 50%+ → 3, otherwise 2. */
 export function grade(right: number, total: number): { percent: number; mark: number } {
@@ -12,7 +14,9 @@ export function grade(right: number, total: number): { percent: number; mark: nu
   return { percent, mark: percent >= 90 ? 5 : percent >= 75 ? 4 : percent >= 50 ? 3 : 2 };
 }
 
-function Score({ right, total, misses, onNew, onRestart, newLabel }: { right: number; total: number; misses: Miss[]; onNew: () => void; onRestart: () => void; newLabel: string }) {
+function Score({ right, total, misses, saved, onNew, onRestart, onMissed, newLabel }: {
+  right: number; total: number; misses: Miss[]; saved: boolean; onNew: () => void; onRestart: () => void; onMissed: () => void; newLabel: string;
+}) {
   const { percent, mark } = grade(right, total);
   return (
     <>
@@ -32,11 +36,13 @@ function Score({ right, total, misses, onNew, onRestart, newLabel }: { right: nu
               </div>
             ))}
           </div>
+          {saved && <p className="note" style={{ marginTop: 8 }}>Они сохранены в «Слабых местах» темы.</p>}
         </div>
       )}
+      {misses.length > 0 && <button className="btn primary" onClick={onMissed}>Повторить ошибки · {misses.length}</button>}
       <div className="btn-row">
         <button className="btn" onClick={onNew}>{newLabel}</button>
-        <button className="btn primary" onClick={onRestart}>Пройти заново</button>
+        <button className={`btn ${misses.length ? "" : "primary"}`} onClick={onRestart}>Пройти заново</button>
       </div>
     </>
   );
@@ -44,28 +50,29 @@ function Score({ right, total, misses, onNew, onRestart, newLabel }: { right: nu
 
 /** Multiple choice; questions and their options are shuffled on every run. */
 export function Quiz({ questions, onNew, newLabel = "Другой тест" }: { questions: ChoiceQuestion[]; onNew: () => void; newLabel?: string }) {
-  const mix = () =>
-    shuffle(questions).map((q) => {
+  const mix = (list: ChoiceQuestion[]) =>
+    shuffle(list).map((q) => {
       const order = shuffle(q.options.map((_, k) => k));
       return { ...q, options: order.map((k) => q.options[k]), answer: order.indexOf(q.answer) };
     });
-  const [order, setOrder] = useState(mix);
+  const [order, setOrder] = useState(() => mix(questions));
   const [i, setI] = useState(0);
   const [chosen, setChosen] = useState<number | null>(null);
-  const [misses, setMisses] = useState<Miss[]>([]);
+  const [misses, setMisses] = useState<Miss<ChoiceQuestion>[]>([]);
 
-  const restart = () => {
-    setOrder(mix());
+  const restart = (list = questions) => {
+    setOrder(mix(list));
     setI(0);
     setChosen(null);
     setMisses([]);
   };
-  if (i >= order.length) return <Score right={order.length - misses.length} total={order.length} misses={misses} onNew={onNew} onRestart={restart} newLabel={newLabel} />;
+  if (i >= order.length) return <Score right={order.length - misses.length} total={order.length} misses={misses} saved={misses.some((m) => m.from.id)} onNew={onNew} onRestart={() => restart()} onMissed={() => restart(misses.map((m) => m.from))} newLabel={newLabel} />;
 
   const q = order[i];
   const answer = (k: number) => {
     setChosen(k);
-    if (k !== q.answer) setMisses((m) => [...m, { q: q.q, right: q.options[q.answer], given: q.options[k] }]);
+    testAnswer(q.id, k === q.answer);
+    if (k !== q.answer) setMisses((m) => [...m, { q: q.q, right: q.options[q.answer], given: q.options[k], from: q }]);
   };
   const next = () => {
     setI(i + 1);
@@ -107,7 +114,7 @@ export function TypedQuiz({ items, onNew, newLabel = "Другой тест" }: 
   const [i, setI] = useState(0);
   const [given, setGiven] = useState("");
   const [verdict, setVerdict] = useState<Verdict | null>(null);
-  const [misses, setMisses] = useState<Miss[]>([]);
+  const [misses, setMisses] = useState<Miss<TypedQuestion>[]>([]);
   const [checking, setChecking] = useState(false);
   const [meaning, setMeaning] = useState<Meaning | null>(null);
   const ai = useMeaningCheck();
@@ -117,15 +124,15 @@ export function TypedQuiz({ items, onNew, newLabel = "Другой тест" }: 
     input.current?.focus({ preventScroll: true });
   }, [i]);
 
-  const restart = () => {
-    setOrder(shuffle(items));
+  const restart = (list = items) => {
+    setOrder(shuffle(list));
     setI(0);
     setGiven("");
     setVerdict(null);
     setMeaning(null);
     setMisses([]);
   };
-  if (i >= order.length) return <Score right={order.length - misses.length} total={order.length} misses={misses} onNew={onNew} onRestart={restart} newLabel={newLabel} />;
+  if (i >= order.length) return <Score right={order.length - misses.length} total={order.length} misses={misses} saved={misses.some((m) => m.from.id)} onNew={onNew} onRestart={() => restart()} onMissed={() => restart(misses.map((m) => m.from))} newLabel={newLabel} />;
 
   const q = order[i];
   const submit = async (e: React.FormEvent) => {
@@ -148,7 +155,8 @@ export function TypedQuiz({ items, onNew, newLabel = "Другой тест" }: 
       if (m?.ok) v = "right";
     }
     setVerdict(v);
-    if (v === "wrong") setMisses((m) => [...m, { q: q.q, right: q.a, given: given.trim() }]);
+    testAnswer(q.id, v !== "wrong");
+    if (v === "wrong") setMisses((m) => [...m, { q: q.q, right: q.a, given: given.trim(), from: q }]);
   };
   return (
     <>

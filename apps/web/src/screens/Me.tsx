@@ -5,7 +5,8 @@ import { useUi } from "../lib/ui";
 import { useMeaningCheck } from "../lib/meaning";
 import { LookPanel } from "../components/LookPanel";
 import { LANGS } from "../components/DeckSheet";
-import { AccountSection, AdminPanel } from "../components/AccountSection";
+import { AccountSection } from "../components/AccountSection";
+import { AdminPanel } from "../components/AdminPanel";
 import { InstallSection } from "../components/InstallSection";
 import { ReminderRow } from "../components/ReminderRow";
 import { SubHead } from "../components/SubHead";
@@ -47,7 +48,7 @@ export function Me({ page, onPage, onBack, onAuth, onEditCard, onPractice }: {
     ["look", "Светлое или тёмное, цвета, вид карточек"],
     ["account", user ? `${user.login} · синхронизация` : server === "offline" ? "Сервер недоступен, всё хранится на устройстве" : "Войти, чтобы учиться на всех устройствах"],
     ["data", "Установка, резервная копия"],
-    ...(admin ? [["server", "Приглашения и участники"] as [MePage, string]] : []),
+    ...(admin ? [["server", "Участники, их прогресс, приглашения"] as [MePage, string]] : []),
   ];
   return (
     <>
@@ -75,7 +76,7 @@ function StudySettings() {
   return (
       <div className="set">
         <div className="set-row">
-          <span><b>Новых карточек в день</b><small>В каждой теме; повторения не ограничены</small></span>
+          <span><b>Новых карточек в день</b><small>В каждой теме. Если близко экзамен, будет больше</small></span>
           <span className="stepper">
             <button onClick={() => set((p) => ({ dailyNew: Math.max(0, p.dailyNew - 5) }))} aria-label="Меньше">−</button>
             <output className="num">{prefs.dailyNew}</output>

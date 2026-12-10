@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { dayLoad, startOfDay, type Card, type DayLoad, type Deck, type Review } from "@kaytadan/core";
+import { dayLoad, examPlan, startOfDay, type Card, type DayLoad, type Deck, type ExamPlan, type Review } from "@kaytadan/core";
 import { db } from "./db";
 import { useUi } from "./ui";
 
@@ -16,7 +16,7 @@ export function useNow(everyMs = 30_000): number {
 
 export interface Plan {
   /** every topic that is not deleted, oldest first, archived ones included */
-  topics: { deck: Deck; load: DayLoad }[];
+  topics: { deck: Deck; load: DayLoad; /** set while there is an exam ahead */ exam?: ExamPlan }[];
   /** today's work in all topics outside the archive */
   sum: DayLoad;
   /** today's answers */
@@ -46,7 +46,11 @@ export function usePlan(): Plan | undefined {
   const topics = decks
     .filter((d) => !d.deleted)
     .sort((a, b) => a.createdAt - b.createdAt)
-    .map((deck) => ({ deck, load: dayLoad(byDeck.get(deck.id) ?? [], now, prefs.dailyNew, newDone.get(deck.id) ?? 0) }));
+    .map((deck) => {
+      const list = byDeck.get(deck.id) ?? [], done = newDone.get(deck.id) ?? 0;
+      const exam = examPlan(list, now, deck.exam, prefs.dailyNew, done);
+      return { deck, exam, load: dayLoad(list, now, prefs.dailyNew, done, exam) };
+    });
   const sum = { ...EMPTY };
   for (const t of topics) {
     if (t.deck.archived) continue;

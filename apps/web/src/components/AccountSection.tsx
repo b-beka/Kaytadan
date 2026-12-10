@@ -1,20 +1,8 @@
-import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { useAccount } from "../lib/account";
 import { plural, useUi } from "../lib/ui";
 import { useSync } from "../lib/sync";
 import type { AuthMode } from "./AuthSheet";
-
-const fmtDate = (t: number | null) => (t ? new Date(t).toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) : "—");
-
-async function copy(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 export function AccountSection({ onAuth }: { onAuth: (mode: AuthMode) => void }) {
   const { server, user, refresh, setUser } = useAccount();
@@ -56,7 +44,7 @@ export function AccountSection({ onAuth }: { onAuth: (mode: AuthMode) => void })
             <div className="set-row">
               <span>
                 <b>{user.login}</b>
-                <small>{user.isAdmin ? "Администратор сервера" : "Участник"}</small>
+                <small>{user.isAdmin ? "Администратор сервера" : "Участник. Администратор сервера видит ваш прогресс и названия тем, но не сами карточки"}</small>
               </span>
             </div>
             <SyncRow />
@@ -102,113 +90,5 @@ function SyncRow() {
       </span>
       <button className="link" onClick={syncNow} disabled={state === "syncing"}>Обновить</button>
     </div>
-  );
-}
-
-interface AdminUser { id: string; login: string; isAdmin: boolean; createdAt: number; lastSeen: number | null }
-interface Invite { code: string; createdAt: number; expiresAt: number; usedAt: number | null; usedBy: string | null }
-
-/** Invitations and members of the user's own server; only its administrator sees this. */
-export function AdminPanel({ meId }: { meId: string }) {
-  const { toast } = useUi();
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [invites, setInvites] = useState<Invite[]>([]);
-  const [link, setLink] = useState<{ label: string; url: string } | null>(null);
-
-  const load = async () => {
-    try {
-      const [u, i] = await Promise.all([
-        api<{ users: AdminUser[] }>("/api/admin/users"),
-        api<{ invites: Invite[] }>("/api/admin/invites"),
-      ]);
-      setUsers(u.users);
-      setInvites(i.invites);
-    } catch (e) {
-      toast((e as Error).message);
-    }
-  };
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const share = async (label: string, url: string) => {
-    setLink({ label, url });
-    toast((await copy(url)) ? "Ссылка скопирована" : "Скопируйте ссылку из поля ниже");
-  };
-  const newInvite = async () => {
-    try {
-      const r = await api<{ code: string; url: string }>("/api/admin/invites", { body: {} });
-      await share(`Приглашение ${r.code} · действует 7 дней`, r.url);
-      load();
-    } catch (e) {
-      toast((e as Error).message);
-    }
-  };
-  const revoke = async (code: string) => {
-    try {
-      await api(`/api/admin/invites/${encodeURIComponent(code)}`, { method: "DELETE" });
-      load();
-    } catch (e) {
-      toast((e as Error).message);
-    }
-  };
-  const resetLink = async (u: AdminUser) => {
-    try {
-      const r = await api<{ url: string }>(`/api/admin/users/${u.id}/reset-link`, { body: {} });
-      await share(`Сброс пароля для ${u.login} · действует 24 часа, один раз`, r.url);
-    } catch (e) {
-      toast((e as Error).message);
-    }
-  };
-  const remove = async (u: AdminUser) => {
-    if (!confirm(`Удалить аккаунт ${u.login}? Его данные на сервере будут удалены.`)) return;
-    try {
-      await api(`/api/admin/users/${u.id}`, { method: "DELETE" });
-      toast(`Аккаунт ${u.login} удалён`);
-      load();
-    } catch (e) {
-      toast((e as Error).message);
-    }
-  };
-
-  const active = invites.filter((i) => !i.usedAt && i.expiresAt > Date.now());
-
-  return (
-    <>
-      <div className="set">
-        <div className="set-row">
-          <span><b>Пригласить человека</b><small>Ссылка с кодом, один раз, 7 дней</small></span>
-          <button className="link" onClick={newInvite}>Создать</button>
-        </div>
-        {link && (
-          <div className="set-row" style={{ display: "grid", gap: 6 }}>
-            <small>{link.label}</small>
-            <input className="copy-field" readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} aria-label="Ссылка" />
-          </div>
-        )}
-        {active.map((i) => (
-          <div className="set-row" key={i.code}>
-            <span><b className="mono">{i.code}</b><small>до {fmtDate(i.expiresAt)}</small></span>
-            <button className="link danger" onClick={() => revoke(i.code)}>Отозвать</button>
-          </div>
-        ))}
-      </div>
-      <span className="label group-title">Участники · {users.length}</span>
-      <div className="set">
-        {users.map((u) => (
-          <div className="set-row" key={u.id}>
-            <span>
-              <b>{u.login}</b>
-              <small>{u.isAdmin ? "администратор · " : ""}был {fmtDate(u.lastSeen)}</small>
-            </span>
-            <span style={{ display: "flex", gap: 14 }}>
-              <button className="link" onClick={() => resetLink(u)}>Сброс пароля</button>
-              {u.id !== meId && <button className="link danger" onClick={() => remove(u)}>Удалить</button>}
-            </span>
-          </div>
-        ))}
-      </div>
-    </>
   );
 }

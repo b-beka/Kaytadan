@@ -32,7 +32,7 @@ export function PracticeSheet({ open, decks, defaultDeckId, startMode, startItem
   const [auto, setAuto] = useState<Mode | null>(null);
   useEffect(() => {
     if (!open) setRun(null);
-    else if (startItems) setRun({ mode: "cram", items: shuffle(startItems), lang: prefs.speechLang, title: "Трудные карточки" });
+    else if (startItems) setRun({ mode: "cram", items: shuffle(startItems), lang: prefs.speechLang, title: "Слабые места" });
     else setAuto(startMode ?? null);
   }, [open, startMode, startItems]);
   const title = run ? run.title ?? MODES.find((m) => m.id === run.mode)!.title : "Тренировки";

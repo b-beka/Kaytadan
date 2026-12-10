@@ -166,7 +166,7 @@ export function Friends({ onLogin }: { onLogin: () => void }) {
       {info && (
         <label className="check-row">
           <input type="checkbox" checked={info.hidden} disabled={busy} onChange={(e) => act("/api/friends/profile", { hidden: e.target.checked }, e.target.checked ? "Ваш прогресс скрыт от друзей" : "Друзья снова видят ваш прогресс")} />
-          <span>Скрывать мой прогресс от друзей</span>
+          <span>Скрывать мой прогресс от друзей<small>Администратор сервера его всё равно видит</small></span>
         </label>
       )}
 

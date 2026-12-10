@@ -58,7 +58,7 @@ function TestForm({ decks, defaultDeckId, onLogin }: Omit<Props, "open" | "onClo
     setError("");
     const picked = shuffle(cards).slice(0, count || cards.length);
     if (format === "type") {
-      setRun({ kind: "type", items: picked.map((c) => ({ q: c.word, a: c.translation!, explain: c.example })) });
+      setRun({ kind: "type", items: picked.map((c) => ({ id: c.id, q: c.word, a: c.translation!, explain: c.example })) });
       return;
     }
     let ai: string[][] = [];
@@ -84,7 +84,7 @@ function TestForm({ decks, defaultDeckId, onLogin }: Omit<Props, "open" | "onClo
       const mine = wrongList(c.wrong);
       const wrong = mine.length ? mine : ai[i]?.length ? ai[i] : pickDistractors(right, pool);
       const options = shuffle([right, ...wrong]);
-      return { q: c.word, options, answer: options.indexOf(right), explain: c.example };
+      return { id: c.id, q: c.word, options, answer: options.indexOf(right), explain: c.example };
     });
     setRun({ kind: "choice", questions });
   };

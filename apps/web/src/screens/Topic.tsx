@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import type { Card, Deck } from "@kaytadan/core";
+import { daysLeft, type Card, type Deck } from "@kaytadan/core";
 import { db, updateDeck } from "../lib/db";
 import { useDocs } from "../lib/docs";
 import { usePlan } from "../lib/plan";
+import { useWeak } from "../lib/weak";
 import { plural } from "../lib/ui";
 import { IconMore, IconPlus, IconSearch } from "../components/Icons";
+import { examDate, examIn } from "../components/ExamSheet";
 import { SubHead } from "../components/SubHead";
 import { loadText } from "./Today";
 
@@ -22,13 +24,16 @@ interface Props {
   onEditTopic: (deck: Deck) => void;
   onEditCard: (card: Card) => void;
   onOpenDoc: (id: string) => void;
+  onExam: (deck: Deck) => void;
+  onWeak: () => void;
 }
 
 /** One topic: what is due, ways to study it, and every card in it. */
-export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEditTopic, onEditCard, onOpenDoc }: Props) {
+export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEditTopic, onEditCard, onOpenDoc, onExam, onWeak }: Props) {
   const plan = usePlan();
   const cards = useLiveQuery(() => db.cards.where("deckId").equals(deckId).filter((c) => !c.deleted).sortBy("createdAt"), [deckId]);
   const docs = useDocs(deckId);
+  const weak = useWeak(deckId);
   const [q, setQ] = useState("");
   const [shown, setShown] = useState(PAGE);
   const topic = plan?.topics.find((t) => t.deck.id === deckId);
@@ -40,7 +45,10 @@ export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEd
   }, [gone]);
   if (!topic || !cards || !docs) return null;
 
-  const { deck, load } = topic;
+  const { deck, load, exam } = topic;
+  const examText = exam
+    ? [examIn(exam.left), exam.fresh > 0 && (exam.left > 0 && exam.freshDays > 1 ? `по ${exam.perDay} ${plural(exam.perDay, "новой", "новых", "новых")} в день` : `осталось ${exam.fresh} ${plural(exam.fresh, "новая", "новые", "новых")}`)].filter(Boolean).join(" · ")
+    : (daysLeft(deck.exam, Date.now()) ?? 0) < 0 ? "прошёл, расписание снова обычное" : "укажите, и план подстроится";
   const find = q.trim().toLowerCase();
   const found = find ? cards.filter((c) => `${c.word}\n${c.translation ?? ""}`.toLowerCase().includes(find)) : cards;
   const known = load.total ? Math.round((load.known / load.total) * 100) : 0;
@@ -106,6 +114,26 @@ export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEd
             <div className="btn-row">
               <button className="btn" onClick={onTest}>Тест</button>
               <button className="btn" onClick={onPractice}>Тренировки</button>
+            </div>
+          )}
+          {!deck.archived && (
+            <div className="list topic-more">
+              <button className="item plan-row" onClick={() => onExam(deck)}>
+                <span>
+                  <b>{deck.exam ? `Экзамен ${examDate(deck.exam)}` : "Дата экзамена"}</b>
+                  <small className="num">{examText}</small>
+                </span>
+                <span className="chev" aria-hidden="true" />
+              </button>
+              {!!weak?.length && (
+                <button className="item plan-row" onClick={onWeak}>
+                  <span>
+                    <b>Слабые места</b>
+                    <small className="num">{weak.length} {plural(weak.length, "карточка забывается", "карточки забываются", "карточек забываются")}</small>
+                  </span>
+                  <span className="chev" aria-hidden="true" />
+                </button>
+              )}
             </div>
           )}
           {materials}

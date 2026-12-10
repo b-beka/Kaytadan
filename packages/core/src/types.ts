@@ -21,6 +21,8 @@ export interface Deck {
   kind?: "subject";
   /** a copy of a room's shared deck: which one, and the revision it was last updated to */
   source?: { room: string; deck: string; rev: number };
+  /** day of the exam, "2026-12-20": the topic is studied so that it is ready by then */
+  exam?: string;
   createdAt: number;
   updatedAt: number;
   archived?: boolean;
@@ -94,6 +96,8 @@ export interface Card extends SrsFields {
   usage?: string;
   /** the paragraph of a material the card was made from: "<doc id>:<part>:<paragraph>" */
   src?: string;
+  /** when the card was last answered wrong in a test; 0 after a right answer */
+  missAt?: number;
   /** where the card came from, e.g. "anki:<note guid>" — used to skip duplicates on a repeated import */
   origin?: string;
   /** when the card was last looked up in dictionaries (even if nothing was found) */
@@ -111,7 +115,7 @@ export interface Card extends SrsFields {
 }
 
 /** Text fields of a card; each one keeps its own change time, so edits from different devices combine. */
-export const CONTENT_FIELDS = ["word", "translation", "ipa", "pos", "example", "note", "falseFriend", "level", "audioUrl", "image", "enrichedAt", "wrong", "usage", "src"] as const;
+export const CONTENT_FIELDS = ["word", "translation", "ipa", "pos", "example", "note", "falseFriend", "level", "audioUrl", "image", "enrichedAt", "wrong", "usage", "src", "missAt"] as const;
 export type ContentField = (typeof CONTENT_FIELDS)[number];
 /** Change-time keys: each content field, srs = learning progress, deck, del = deleted flag; "content" is the pre-per-field fallback */
 export type CardGroup = ContentField | "content" | "srs" | "deck" | "del";

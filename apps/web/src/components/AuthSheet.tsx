@@ -101,6 +101,7 @@ function AuthForm({ request, onClose }: { request: AuthRequest; onClose: () => v
         </p>
       )}
       {first && <p className="note">Это первый аккаунт на сервере — он станет администратором и сможет приглашать других.</p>}
+      {mode === "register" && !first && <p className="note">Администратор сервера видит ваш прогресс и названия тем, но не сами карточки.</p>}
       {(mode === "login" || mode === "register") && (
         <div className="field">
           <label htmlFor="a-login">Логин</label>

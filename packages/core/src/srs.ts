@@ -33,10 +33,12 @@ function scheduleSm2(card: SrsFields, grade: Grade, now: number): SrsFields {
       next.due = now + RELEARN_STEP_MIN * MIN;
       return next;
     }
+    // shown earlier than planned (before an exam): the next interval grows from the days that really passed
+    const early = Math.max(0, Math.floor((card.due - now) / DAY));
     const factor = grade === 1 ? 1.2 : grade === 2 ? card.ease : card.ease * 1.3;
     if (grade === 1) next.ease = Math.max(MIN_EASE, card.ease - 0.15);
     if (grade === 3) next.ease = card.ease + 0.15;
-    next.interval = Math.max(card.interval + 1, Math.round(card.interval * factor));
+    next.interval = early ? Math.max(card.interval, Math.round((card.interval - early) * factor)) : Math.max(card.interval + 1, Math.round(card.interval * factor));
     next.due = now + next.interval * DAY;
     return next;
   }
@@ -103,13 +105,13 @@ export const LEARN_AHEAD_MS = 20 * MIN;
 
 /**
  * Builds today's study queue: due learning cards, due reviews, then new cards up to the daily limit.
- * `newDoneToday` is how many new cards were already introduced today.
+ * `newDoneToday` is how many new cards were already introduced today; `dueOf` can bring repetitions forward (see examPlan).
  */
-export function buildQueue(cards: Card[], now: number, dailyNew: number, newDoneToday: number): Card[] {
+export function buildQueue(cards: Card[], now: number, dailyNew: number, newDoneToday: number, dueOf: (c: Card) => number = (c) => c.due): Card[] {
   const endOfDay = startOfDay(now) + DAY;
   const live = cards.filter((c) => !c.deleted);
   const learn = live.filter((c) => c.state === "learn" && c.due <= now).sort((a, b) => a.due - b.due);
-  const rev = live.filter((c) => c.state === "rev" && c.due < endOfDay).sort((a, b) => a.due - b.due);
+  const rev = live.filter((c) => c.state === "rev" && dueOf(c) < endOfDay).sort((a, b) => a.due - b.due);
   const fresh = live
     .filter((c) => c.state === "new")
     .sort((a, b) => a.createdAt - b.createdAt)

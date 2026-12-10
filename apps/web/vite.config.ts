@@ -34,6 +34,7 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   plugins: [react(), serviceWorker()],
   // During development the API runs separately (pnpm server:dev) on port 3000
-  server: { port: 5173, host: true, proxy: { "/api": process.env.API_PROXY ?? "http://127.0.0.1:3000" } },
+  // the server compares the page address with Host, so the proxy must not change it
+  server: { port: 5173, host: true, proxy: { "/api": { target: process.env.API_PROXY ?? "http://127.0.0.1:3000", changeOrigin: false } } },
   preview: { port: 4173, host: true },
 });
