@@ -24,7 +24,11 @@ export function WordSheet({ open, card, initialWord, decks, defaultDeckId, onClo
   );
 }
 
-const empty = (): WordInput => ({ word: "", translation: "", ipa: "", pos: "", example: "", note: "", wrong: "" });
+const empty = (): WordInput => ({ word: "", translation: "", ipa: "", pos: "", example: "", note: "", wrong: "", usage: "" });
+
+const fromCard = (c: Card): WordInput => ({
+  word: c.word, translation: c.translation ?? "", ipa: c.ipa ?? "", pos: c.pos ?? "", example: c.example ?? "", note: c.note ?? "", wrong: c.wrong ?? "", usage: c.usage ?? "",
+});
 
 function WordForm({ card, initialWord, decks, defaultDeckId, onClose }: Omit<Props, "open">) {
   const { toast, haptic, prefs } = useUi();
@@ -33,9 +37,10 @@ function WordForm({ card, initialWord, decks, defaultDeckId, onClose }: Omit<Pro
   const [deckId, setDeckId] = useState(card?.deckId ?? defaultDeckId ?? decks[0]?.id ?? "");
   const [f, setF] = useState<WordInput>(() =>
     card
-      ? { word: card.word, translation: card.translation ?? "", ipa: card.ipa ?? "", pos: card.pos ?? "", example: card.example ?? "", note: card.note ?? "", wrong: card.wrong ?? "" }
+      ? fromCard(card)
       : { ...empty(), word: initialWord ?? "" },
   );
+  const opened = useRef(f);
   const wordRef = useRef<HTMLInputElement>(null);
   // opened from the app shortcut before the decks loaded: pick the current deck once they arrive
   useEffect(() => {
@@ -57,10 +62,13 @@ function WordForm({ card, initialWord, decks, defaultDeckId, onClose }: Omit<Pro
     }
     const now = stamp();
     if (card) {
-      // start from the latest version: background fill-in may have added fields while the sheet was open
+      // start from the latest version: background fill-in may have added fields while the sheet was open,
+      // so only what was changed in this form is taken from it
       await db.transaction("rw", db.cards, async () => {
         const latest = (await db.cards.get(card.id)) ?? card;
-        const edited = editCard(latest, f, now);
+        const form = fromCard(latest);
+        for (const k of Object.keys(f) as (keyof WordInput)[]) if (f[k] !== opened.current[k]) form[k] = f[k]!;
+        const edited = editCard(latest, form, now);
         await db.cards.put(deckId === latest.deckId ? edited : touchCard({ ...edited, deckId }, ["deck"], now));
       });
       toast("Карточка сохранена");
@@ -148,6 +156,12 @@ function WordForm({ card, initialWord, decks, defaultDeckId, onClose }: Omit<Pro
         <div className="field">
           <label htmlFor="w-wrong">Неверные варианты для теста</label>
           <textarea className="plain" id="w-wrong" rows={3} value={f.wrong} onChange={(e) => setF((x) => ({ ...x, wrong: e.target.value }))} maxLength={LIMITS.text} placeholder="по одному в строке; если пусто — варианты возьмутся из других карточек" />
+        </div>
+      )}
+      {!!card?.usage && (
+        <div className="field">
+          <label htmlFor="w-usage">Предложения с переводом</label>
+          <textarea className="plain" id="w-usage" rows={4} value={f.usage} onChange={(e) => setF((x) => ({ ...x, usage: e.target.value }))} maxLength={LIMITS.text} placeholder="по одному в строке: предложение | перевод" />
         </div>
       )}
       <div className="field">

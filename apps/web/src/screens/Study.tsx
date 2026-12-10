@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { formatInterval, mixedQueue, preview, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
+import { cardSentences, formatInterval, mixedQueue, preview, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
 import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
 import { playWord, plural, useUi } from "../lib/ui";
 import { IconBack, IconChevronDown, IconEdit, IconHelp, IconSpeak, IconUndo } from "../components/Icons";
 import { Sheet } from "../components/Sheet";
 import { TypeCard, typePair } from "./TypeCard";
 import { mediaUrl } from "../lib/media";
+import { useUsage } from "../lib/usage";
+import { Sentences } from "../components/Sentences";
 
 /** Resolves a card picture ("media:<hash>") to a displayable URL. */
 function CardImage({ refId }: { refId: string }) {
@@ -96,9 +98,7 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gone]);
-  if (gone) return null;
-
-  const queue = cards && today
+  const queue = cards && today && !gone
     ? mixedQueue(
         inScope.map((d) => ({
           cards: cards.filter((c) => c.deckId === d.id),
@@ -108,6 +108,8 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
         prefs.dailyNew,
       )
     : [];
+  useUsage(queue, inScope);
+  if (gone) return null;
   const current = queue[0];
   const deck = inScope.find((d) => d.id === current?.deckId) ?? inScope[0];
   const lang = deck.lang ?? prefs.speechLang;
@@ -314,6 +316,8 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel
   const flying = useRef(false);
   const drag = useRef({ x0: 0, y0: 0, dx: 0, dy: 0, active: false, armed: -1 as Grade | -1 });
   const showTr = reverse && !!card.translation;
+  // a short explanation made together with the sentences belongs to the translation; own notes stay at the end
+  const aiNote = !!card.note && card.fieldSource.note === "ai";
   const { prefs } = useUi();
   const intervals = preview(card, Date.now(), prefs.algorithm);
 
@@ -484,10 +488,11 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel
                 {!showTr && (
                   <div className={`tr ${card.translation ? "" : "empty"}`}>{card.translation ?? (subject ? "Ответа пока нет" : "Перевода пока нет")}</div>
                 )}
+                {aiNote && <p className="gist">{card.note}</p>}
                 {card.image && <CardImage refId={card.image} />}
-                {card.example && <p className="ex">{card.example}</p>}
                 {card.falseFriend && <span className="ff">{card.falseFriend}</span>}
-                {card.note && <p className="ex" style={{ fontStyle: "normal" }}>{card.note}</p>}
+                <Sentences card={card} />
+                {card.note && !aiNote && <p className="ex" style={{ fontStyle: "normal" }}>{card.note}</p>}
               </div>
               <span className="face-hint">{card.translation ? "" : subject ? "Добавьте ответ через «Изменить»" : "Добавьте перевод через «Изменить»"}</span>
             </div>
@@ -496,7 +501,7 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel
       </div>
       {/* read aloud by screen readers when the card turns over */}
       <div className="sr-only" aria-live="polite">
-        {flipped ? `Ответ: ${showTr ? card.word : (card.translation ?? "перевода нет")}${card.example ? `. Пример: ${card.example}` : ""}` : ""}
+        {flipped ? `Ответ: ${showTr ? card.word : (card.translation ?? "перевода нет")}${cardSentences(card).map((p) => `. ${p.s}${p.t ? ` — ${p.t}` : ""}`).join("")}` : ""}
       </div>
       <div className="grades">
         {GRADES.map((x, i) => (

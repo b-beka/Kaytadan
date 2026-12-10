@@ -1,7 +1,7 @@
 import { newSrs } from "./srs.ts";
 import { OPTIONAL_FIELDS, SOURCED_FIELDS, type Card, type CardGroup, type FieldSource, type OptionalField } from "./types.ts";
 
-export type WordInput = { word: string } & Partial<Record<OptionalField | "note" | "falseFriend" | "wrong", string>>;
+export type WordInput = { word: string } & Partial<Record<OptionalField | "note" | "falseFriend" | "wrong" | "usage", string>>;
 
 export const uid = () => crypto.randomUUID();
 const clean = (v: string | undefined) => v?.trim() || undefined;
@@ -40,6 +40,15 @@ export function makeCard(deckId: string, w: WordInput, now: number, source: Fiel
     updatedAt: now,
     ft: { content: now, srs: now, deck: now, del: now },
   };
+}
+
+/** AI sentences were written for the old word, translation or example: drop them, new ones will be made. */
+export function dropAiUsage(next: Card, changed: CardGroup[]): void {
+  if (next.fieldSource.usage !== "ai") return;
+  next.usage = undefined;
+  next.fieldSource = { ...next.fieldSource };
+  delete next.fieldSource.usage;
+  if (!changed.includes("usage")) changed.push("usage");
 }
 
 /** Marks which fields or parts of a card changed now, so sync knows what to keep on each side. */
@@ -92,6 +101,12 @@ export function editCard(card: Card, w: WordInput, now: number): Card {
       changed.push("wrong");
     }
   }
+  // same as above: only the form that shows the sentences sends them
+  if (w.usage !== undefined && w.usage.trim() !== (card.usage ?? "")) {
+    next.usage = w.usage.trim();
+    fieldSource.usage = "user";
+    changed.push("usage");
+  }
   const locked = new Set(card.locked);
   for (const f of OPTIONAL_FIELDS) {
     const v = clean(w[f]);
@@ -109,5 +124,6 @@ export function editCard(card: Card, w: WordInput, now: number): Card {
   next.fieldSource = fieldSource;
   next.locked = [...locked];
   next.missing = OPTIONAL_FIELDS.filter((f) => !next[f]);
+  if (changed.includes("translation") || changed.includes("example")) dropAiUsage(next, changed);
   return touchCard(next, changed, now);
 }

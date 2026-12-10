@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { checkAnswer, formatInterval, preview, type Card, type Grade, type Verdict } from "@kaytadan/core";
 import { playWord, useUi } from "../lib/ui";
+import { Sentences } from "../components/Sentences";
 import { useMeaningCheck, type Meaning } from "../lib/meaning";
 import { IconEdit, IconSpeak } from "../components/Icons";
 
@@ -85,7 +86,7 @@ export function TypeCard({ card, lang, reverse, subject, stateLabel, onAnswer, o
                 {meaning?.ok && <span className="type-given">Вы написали: {given}</span>}
                 <span className="type-expect">{expect}</span>
                 {meaning?.why && <span className="type-why">{meaning.why}</span>}
-                {card.example && <p className="ex">{card.example}</p>}
+                <Sentences card={card} />
               </div>
             )}
           </div>

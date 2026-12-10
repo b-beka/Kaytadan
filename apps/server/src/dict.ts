@@ -29,7 +29,12 @@ interface Got {
 }
 
 const stripHtml = (s: string) => s.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
-const short = (s: unknown, max = 300) => (typeof s === "string" && s.trim() ? s.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max) : undefined);
+/** Long texts end at a whole word with "…", never in the middle of one. */
+const short = (s: unknown, max = 300) => {
+  if (typeof s !== "string" || !s.trim()) return undefined;
+  const t = s.replace(/[\u0000-\u001f]/g, " ").trim();
+  return t.length <= max ? t : t.slice(0, max - 1).replace(/[\s,;:.—-]*\s\S*$/, "") + "…";
+};
 /** "to cope with" → "cope with": dictionaries list verbs without the particle */
 const headword = (w: string) => w.trim().replace(/^to\s+/i, "");
 
@@ -168,6 +173,11 @@ export function makeDict(db: DB, opts: DictOptions) {
 
   return {
     status: () => ({ dictionaries: true, ai: !!opts.ollamaModel, model: opts.ollamaModel }),
+    /** The same table for other shared answers (sentences from the AI); rows live as long as dictionary ones. */
+    store: (now: () => number) => ({
+      get: (key: string) => (q.get.get(key) as { data: string } | undefined)?.data,
+      put: (key: string, value: string) => void q.put.run(key, value, now(), 1),
+    }),
     /** Drops cache rows too old to be used anyway. */
     purge: (now: number) => q.purge.run(now - FOUND_TTL),
 

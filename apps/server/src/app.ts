@@ -10,7 +10,7 @@ import { makeRepo, type User } from "./repo.ts";
 import { BusyError, dummyHash, hashPassword, safeEqual, verifyPassword } from "./crypto.ts";
 import { makeSync, MAX_RECORDS_PER_USER } from "./sync.ts";
 import { makeDict } from "./dict.ts";
-import { GenError, makeGenerator, MAX_TEXT_CHARS, type CheckItem, type Focus, type Kind, type OptionItem } from "./generate.ts";
+import { GenError, makeGenerator, MAX_TEXT_CHARS, MAX_USAGE_ITEMS, type CheckItem, type Focus, type Kind, type OptionItem, type UsageItem } from "./generate.ts";
 import { makeMedia, MEDIA_MAX_BYTES, MEDIA_TYPES, isHash } from "./media.ts";
 import { makePush, validTz, type PushSend, type PushSub } from "./push.ts";
 import { makeSocial, SocialError } from "./social.ts";
@@ -83,7 +83,7 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
   const shared = makeShared(db);
   const sync = makeSync(db);
   const dict = makeDict(db, { fetch: opts.fetch ?? fetch, ollamaUrl: cfg.ollamaUrl, ollamaModel: cfg.ollamaModel });
-  const gen = makeGenerator({ fetch: opts.fetch ?? fetch, url: cfg.aiUrl, key: cfg.aiKey, model: cfg.aiModel, backupModel: cfg.aiBackupModel });
+  const gen = makeGenerator({ fetch: opts.fetch ?? fetch, url: cfg.aiUrl, key: cfg.aiKey, model: cfg.aiModel, backupModel: cfg.aiBackupModel, cache: dict.store(now) });
   const media = makeMedia(db, cfg.mediaDir, cfg.mediaQuotaBytes);
   const push = makePush(db, cfg.dataDir, cfg.publicUrl ?? "mailto:kaytadan@localhost", opts.pushSend);
   const app = Fastify({
@@ -489,6 +489,32 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
       schema: body({ q: str(1, 500), expected: str(1, 500), given: str(1, 300) }, ["q", "expected", "given"]),
     },
     async (req) => gen.check(needUser(req).id, req.body, now()),
+  );
+
+  // simple sentences with translations for the words being studied
+  app.post<{ Body: { items: UsageItem[]; lang: string; to: string } }>(
+    "/api/ai/usage",
+    {
+      config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+      schema: {
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["items", "lang", "to"],
+          properties: {
+            items: {
+              type: "array",
+              minItems: 1,
+              maxItems: MAX_USAGE_ITEMS,
+              items: { type: "object", additionalProperties: false, required: ["word"], properties: { word: str(1, 100), tr: str(0, 200), example: str(0, 200) } },
+            },
+            lang: { type: "string", pattern: "^[a-z]{2,3}$" },
+            to: { type: "string", pattern: "^[a-z]{2,3}$" },
+          },
+        },
+      },
+    },
+    async (req) => gen.usage(needUser(req).id, req.body.items, req.body.lang, req.body.to, now()),
   );
 
   /* ---------- Friends ---------- */

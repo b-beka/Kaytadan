@@ -119,7 +119,7 @@ button { cursor: pointer; }
 .face-top .r { display: flex; gap: 2px; }
 .state { font-size: 12.5px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .state .dot { margin-right: 6px; vertical-align: 1px; }
-.face-mid { display: grid; align-content: center; justify-items: center; text-align: center; gap: 8px; padding: 0 4px; min-height: 0; overflow: auto; }
+.face-mid { display: grid; align-content: safe center; justify-items: center; text-align: center; gap: 8px; padding: 0 4px; min-height: 0; overflow: auto; }
 .word { font: 500 clamp(30px, 9vw, 40px)/1.1 var(--f-display); letter-spacing: -.01em; overflow-wrap: anywhere; }
 .ipa { font: 400 14.5px var(--f-mono); color: var(--muted); }
 .card-img { max-width: 100%; max-height: 140px; border-radius: 8px; object-fit: contain; }
@@ -128,6 +128,17 @@ button { cursor: pointer; }
 .tr.empty { font-weight: 400; font-size: 15px; color: var(--muted); }
 .pos { font-size: 12.5px; color: var(--muted); }
 .ex { margin: 6px 0 0; color: var(--muted); font-size: 14.5px; font-style: italic; max-width: 32ch; }
+.uses { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; max-width: 36ch; }
+.uses li { display: grid; gap: 1px; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+/* a short screen has no room for the third sentence, and the card can't be scrolled by touch */
+@media (max-height: 700px) {
+  .swipe .uses li:nth-child(n + 3) { display: none; }
+  .swipe .face { padding-block: 10px; }
+  .swipe .face-mid { gap: 5px; }
+  .swipe .uses { margin-top: 4px; gap: 6px; }
+}
+.gist { margin: 0; font-size: 14.5px; color: var(--muted); max-width: 34ch; }
+.uses small { font-size: 13.5px; color: var(--muted); }
 .ff { font-size: 12.5px; color: var(--again); }
 .face-hint { justify-self: center; font-size: 12px; color: var(--faint); }
 .verdict { position: absolute; top: 14px; left: 50%; z-index: 3; transform: translateX(-50%); font: 600 13px/1 var(--f-body); padding: 7px 12px; border-radius: 999px; background: var(--card); border: 1px solid currentColor; opacity: 0; pointer-events: none; }

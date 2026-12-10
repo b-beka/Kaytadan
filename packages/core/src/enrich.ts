@@ -1,4 +1,4 @@
-import { touchCard } from "./cards.ts";
+import { dropAiUsage, touchCard } from "./cards.ts";
 import type { Card, CardGroup, OptionalField } from "./types.ts";
 
 /** What the server found about a word in dictionaries and (optionally) the local AI. */
@@ -114,7 +114,9 @@ export function acceptSuggestion(card: Card, s: Pick<Suggestion, "field" | "to">
     if (!next.locked.includes("translation")) next.locked = [...next.locked, "translation"];
     next.missing = next.missing.filter((f) => f !== "translation");
   }
-  return touchCard(next, [s.field], now);
+  const changed: CardGroup[] = [s.field];
+  dropAiUsage(next, changed);
+  return touchCard(next, changed, now);
 }
 
 const POS_RU: Record<string, string> = {

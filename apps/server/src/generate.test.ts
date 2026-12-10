@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clean, cleanCheck, cleanOptions, DAILY_CHECKS_PER_USER, DAILY_GENERATIONS_PER_USER, makeGenerator, pickJson } from "./generate.ts";
+import { clean, cleanCheck, cleanUsage, cleanOptions, DAILY_CHECKS_PER_USER, DAILY_GENERATIONS_PER_USER, makeGenerator, pickJson } from "./generate.ts";
 
 const DOC = "Алгоритм — это конечная последовательность шагов. Переменная хранит значение. ".repeat(3);
 const reply = (content: unknown, status = 200) =>
@@ -128,5 +128,42 @@ describe("meaning check", () => {
     expect(cards.kind).toBe("cards");
     // and the next day checks work again
     expect(await g.check("u1", { ...item, given: "завтра" }, 86_400_000)).toEqual({ ok: false, why: "нет" });
+  });
+});
+
+describe("sentences with translations", () => {
+  const words = [{ word: "swim", tr: "плавать", example: "I swim a lot." }, { word: "run", tr: "бегать" }];
+  const good = { items: [
+    { n: 2, about: "Быстро двигаться ногами.", examples: [{ s: "I run every day.", t: "Я бегаю каждый день." }] },
+    { n: 1, about: "Двигаться в воде.", exampleT: "Я много плаваю.", examples: [{ s: "I swim a lot!", t: "повтор" }, { s: "We swim in the sea.", t: "Мы плаваем в море." }, { s: "x", t: "" }] },
+  ] };
+
+  it("matches entries by number and drops repeats and half-empty sentences", () => {
+    expect(cleanUsage(good, words)).toEqual([
+      { about: "Двигаться в воде.", exampleT: "Я много плаваю.", examples: [{ s: "We swim in the sea.", t: "Мы плаваем в море." }] },
+      { about: "Быстро двигаться ногами.", examples: [{ s: "I run every day.", t: "Я бегаю каждый день." }] },
+    ]);
+    expect(cleanUsage({ items: "no" }, words)).toEqual([null, null]);
+    expect(cleanUsage(null, words)).toEqual([null, null]);
+  });
+
+  it("asks only about words it has not seen, and remembers them for everyone", async () => {
+    const prompts: string[] = [];
+    const f = (async (_u: string, init: RequestInit) => {
+      const p = JSON.parse(String(init.body)).messages[0].content as string;
+      prompts.push(p);
+      const asked = JSON.parse(p.split("<words>\n")[1].split("\n</words>")[0]) as { n: number; word: string }[];
+      const items = asked.map((a) => ({ n: a.n, about: a.word, examples: [{ s: `I ${a.word}.`, t: "Я." }] }));
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ items }) } }] }));
+    }) as unknown as typeof fetch;
+    const m = new Map<string, string>();
+    const g = makeGenerator({ fetch: f, url: "http://ai", key: "k", model: "m", cache: { get: (k) => m.get(k), put: (k, v) => void m.set(k, v) } });
+    await g.usage("u1", [words[0]], "en", "ru", 0);
+    const r = await g.usage("u2", words, "en", "ru", 0);
+    expect(r.items.map((x) => x?.about)).toEqual(["swim", "run"]);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).not.toContain("swim");
+    await g.usage("u3", words, "en", "ru", 0);
+    expect(prompts).toHaveLength(2);
   });
 });

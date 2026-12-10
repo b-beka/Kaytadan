@@ -858,6 +858,27 @@ describe("meaning check of typed answers", () => {
   });
 });
 
+describe("sentences for words", () => {
+  it("needs an account, checks the input and keeps the answer in the database", async () => {
+    await app.close();
+    db.close();
+    db = openDb(":memory:");
+    let calls = 0;
+    const content = JSON.stringify({ items: [{ n: 1, about: "Двигаться в воде.", examples: [{ s: "We swim in the sea.", t: "Мы плаваем в море." }] }] });
+    const fake = (async () => (calls++, new Response(JSON.stringify({ choices: [{ message: { content } }] })))) as unknown as typeof fetch;
+    app = await buildApp(loadConfig({ WEB_DIR: "does-not-exist", AI_KEY: "k" }), db, { now: () => clock, setupToken: SETUP, fetch: fake });
+    const ask = { items: [{ word: "swim", tr: "плавать" }], lang: "en", to: "ru" };
+    expect((await post("/api/ai/usage", ask)).statusCode).toBe(401);
+    const me = await admin();
+    expect((await post("/api/ai/usage", { ...ask, items: [] }, me)).statusCode).toBe(400);
+    expect((await post("/api/ai/usage", { ...ask, items: Array(11).fill({ word: "a" }) }, me)).statusCode).toBe(400);
+    const res = await post("/api/ai/usage", ask, me);
+    expect(res.json()).toEqual({ items: [{ about: "Двигаться в воде.", examples: [{ s: "We swim in the sea.", t: "Мы плаваем в море." }] }] });
+    expect((await post("/api/ai/usage", ask, me)).json()).toEqual(res.json());
+    expect(calls).toBe(1);
+  });
+});
+
 describe("shared tests in rooms", () => {
   it("a shared card keeps its own wrong options", () => {
     expect(cleanCard({ word: " Символ золота ", translation: "Au", wrong: "Ag\nCu", image: "x" })).toEqual({ word: "Символ золота", translation: "Au", wrong: "Ag\nCu" });
