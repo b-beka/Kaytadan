@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { parseTest, rowsToTest, type Deck, type ParsedTest } from "@kaytadan/core";
 import type { Material } from "../lib/material";
 import { saveTestDeck, type SavedQuestion } from "../lib/tests";
+import type { Keep } from "../lib/docs";
 import { plural, useUi } from "../lib/ui";
 import { startTarget, TargetFields } from "./TargetFields";
 
@@ -69,8 +70,8 @@ export function QuestionList({ items }: { items: SavedQuestion[] }) {
 }
 
 /** Where to keep a test: a new topic or one of the user's topics. */
-export function SaveTestForm({ items, decks, topicId, defaultName, onSaved, onBack }: {
-  items: SavedQuestion[]; decks: Deck[]; topicId?: string; defaultName: string; onSaved: (deckId: string) => void; onBack?: () => void;
+export function SaveTestForm({ items, keep, decks, topicId, defaultName, onSaved, onBack }: {
+  items: SavedQuestion[]; keep?: Keep; decks: Deck[]; topicId?: string; defaultName: string; onSaved: (deckId: string) => void; onBack?: () => void;
 }) {
   const { toast } = useUi();
   const [target, setTarget] = useState(() => startTarget(decks, topicId, defaultName, "ru-RU"));
@@ -79,7 +80,7 @@ export function SaveTestForm({ items, decks, topicId, defaultName, onSaved, onBa
   const save = async () => {
     setBusy(true);
     try {
-      const r = await saveTestDeck(items, target.id, target.name);
+      const r = await saveTestDeck(items, target.id, target.name, keep);
       toast(`Добавлено ${r.added} ${plural(r.added, "вопрос", "вопроса", "вопросов")}` + (r.skipped ? `, ${r.skipped} уже были в теме` : ""));
       onSaved(r.deckId);
     } catch {

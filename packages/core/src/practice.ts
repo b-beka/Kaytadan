@@ -68,12 +68,15 @@ export function pairRounds(items: readonly PracticeItem[], size = 6, rnd: () => 
         keys.forEach((k) => used.add(k));
       } else rest.push(it);
     }
-    // a single card left over can't make a game: join it to the previous round if there is space
-    const last = rounds[rounds.length - 1];
-    const clash = (r: PracticeItem[], it: PracticeItem) =>
-      r.some((x) => [x.a, x.q].map(normalizeAnswer).some((k) => k === normalizeAnswer(it.a) || k === normalizeAnswer(it.q)));
-    if (round.length === 1 && last && last.length <= size && !clash(last, round[0])) last.push(round[0]);
-    else rounds.push(round);
+    // a single card left over cannot make a game: it joins a round without the same answer, or takes a card from one
+    const clash = (x: PracticeItem) => [x.a, x.q].some((k) => used.has(normalizeAnswer(k)));
+    const roomy = round.length === 1 ? rounds.find((r) => r.length <= size && !r.some(clash)) : undefined;
+    const donor = round.length === 1 ? rounds.find((r) => r.length > 2 && r.some((x) => !clash(x))) : undefined;
+    if (roomy) roomy.push(round[0]);
+    else {
+      if (donor) round.push(...donor.splice(donor.findIndex((x) => !clash(x)), 1));
+      rounds.push(round);
+    }
     left = rest;
   }
   return rounds;

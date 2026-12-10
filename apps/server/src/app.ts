@@ -429,7 +429,7 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
     return gen.status();
   });
 
-  app.post<{ Body: { kind: Kind; text: string; count: number; lang: string; focus?: Focus } }>(
+  app.post<{ Body: { kind: Kind; text: string; count: number; lang: string; focus?: Focus; avoid?: string[] } }>(
     "/api/ai/generate",
     {
       config: { rateLimit: { max: 6, timeWindow: "1 minute" } },
@@ -440,19 +440,21 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
           additionalProperties: false,
           required: ["kind", "text", "count", "lang"],
           properties: {
-            kind: { type: "string", enum: ["cards", "quiz"] },
+            kind: { type: "string", enum: ["cards", "quiz", "summary"] },
             text: str(50, MAX_TEXT_CHARS * 2),
             count: { type: "integer", minimum: 3, maximum: 30 },
             lang: { type: "string", pattern: "^[a-z]{2,3}$" },
             focus: { type: "string", enum: ["words", "terms", "dates"] },
+            // what the student already has from this text
+            avoid: { type: "array", maxItems: 60, items: str(1, 200) },
           },
         },
       },
     },
     async (req) => {
       const u = needUser(req);
-      const { kind, text, count, lang, focus } = req.body;
-      return gen.generate(u.id, kind, text, count, lang, now(), focus);
+      const { kind, text, count, lang, focus, avoid } = req.body;
+      return gen.generate(u.id, kind, text, count, lang, now(), focus, avoid);
     },
   );
 

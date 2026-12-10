@@ -15,3 +15,4 @@ export * from "./plan.ts";
 export * from "./progress.ts";
 export * from "./detect.ts";
 export * from "./usage.ts";
+export * from "./docs.ts";

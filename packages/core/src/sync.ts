@@ -1,10 +1,11 @@
-import { CONTENT_FIELDS, OPTIONAL_FIELDS, SOURCED_FIELDS, type Card, type CardGroup, type CardState, type Deck, type FieldSource, type OptionalField, type Review, type SourcedField } from "./types.ts";
+import { CONTENT_FIELDS, OPTIONAL_FIELDS, SOURCED_FIELDS, type Card, type CardGroup, type CardState, type Deck, type Doc, type DocPart, type FieldSource, type OptionalField, type Review, type SourcedField } from "./types.ts";
+import { isSummary } from "./docs.ts";
 
 // Sync model: every record is replicated as a whole JSON object. Merging is deterministic —
 // merge(a, b) and merge(b, a) give the same result — so all devices and the server converge.
 
-export type SyncKind = "deck" | "card" | "review" | "setting";
-export const SYNC_KINDS: SyncKind[] = ["deck", "card", "review", "setting"];
+export type SyncKind = "deck" | "card" | "review" | "setting" | "doc" | "part";
+export const SYNC_KINDS: SyncKind[] = ["deck", "card", "review", "setting", "doc", "part"];
 
 /** Synced settings (daily limit, look…) are small records keyed by name. */
 export interface SettingRecord {
@@ -13,7 +14,7 @@ export interface SettingRecord {
   updatedAt: number;
 }
 
-export type SyncData = Deck | Card | Review | SettingRecord;
+export type SyncData = Deck | Card | Review | SettingRecord | Doc | DocPart;
 export interface SyncChange {
   kind: SyncKind;
   id: string;
@@ -106,7 +107,7 @@ export function mergeRecord(kind: SyncKind, a: SyncData | undefined, b: SyncData
   if (!a) return b;
   if (kind === "card") return mergeCard(a as Card, b as Card);
   if (kind === "review") return mergeReview(a as Review, b as Review);
-  return lww(a as Deck | SettingRecord, b as Deck | SettingRecord);
+  return lww(a as Deck | SettingRecord | Doc | DocPart, b as Deck | SettingRecord | Doc | DocPart);
 }
 
 const isStr = (v: unknown, max = 10_000) => typeof v === "string" && v.length <= max;
@@ -115,11 +116,13 @@ const STATES: CardState[] = ["new", "learn", "rev"];
 
 /** Largest synced record, as JSON. A card with long notes is ~2 KB; this leaves plenty of room. */
 export const MAX_RECORD_BYTES = 16 * 1024;
+/** A part of a material: up to 12 000 characters of text and its summary. */
+export const MAX_PART_BYTES = 64 * 1024;
 
 /** Shape and size check for records coming from another device; rejects anything that would break the app. */
 export function isValidRecord(kind: SyncKind, id: string, d: unknown): d is SyncData {
   if (!d || typeof d !== "object" || Array.isArray(d)) return false;
-  if (stableJson(d).length > MAX_RECORD_BYTES) return false;
+  if (stableJson(d).length > (kind === "part" ? MAX_PART_BYTES : MAX_RECORD_BYTES)) return false;
   const r = d as Record<string, unknown>;
   if (r.id !== id || !isStr(id, 64)) return false;
   switch (kind) {
@@ -134,6 +137,12 @@ export function isValidRecord(kind: SyncKind, id: string, d: unknown): d is Sync
         isNum(r.at) && isNum(r.interval) && isNum(r.ease) && STATES.includes(r.state as CardState);
     case "setting":
       return isNum(r.updatedAt) && "value" in r;
+    case "doc":
+      return isStr(r.deckId, 64) && isStr(r.name, 200) && [r.chars, r.parts, r.createdAt, r.updatedAt].every(isNum);
+    case "part":
+      return isStr(r.docId, 64) && isStr(r.text, 20_000) && isNum(r.i) && isNum(r.updatedAt) && (r.summary === undefined || isSummary(r.summary));
+    default:
+      return false; // a kind from a newer version of the app
   }
 }
 

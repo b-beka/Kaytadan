@@ -1,5 +1,7 @@
-import { useState } from "react";
-import type { Deck, MaterialKind } from "@kaytadan/core";
+import { useMemo, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { splitDoc, type Deck, type Doc, type MaterialKind } from "@kaytadan/core";
+import { db } from "../lib/db";
 import { droppedFiles, fromFiles, fromText, MATERIAL_ACCEPT, type Material } from "../lib/material";
 import { AnkiImport } from "./AnkiImport";
 import { BatchForm, WordsForm } from "./WordsForm";
@@ -7,11 +9,15 @@ import { DocForm } from "./DocForm";
 import { Sheet } from "./Sheet";
 import { TestForm } from "./TestForm";
 
+/** make more from one part of a material that is already in a topic */
+export interface MoreFrom { doc: Doc; part: number; kind: "cards" | "quiz" }
+
 interface Props {
   open: boolean;
   decks: Deck[];
   /** opened from a topic's page: new cards go there by default */
   topicId?: string;
+  from?: MoreFrom;
   /** text shared from another app */
   initialText?: string;
   onClose: () => void;
@@ -22,21 +28,42 @@ interface Props {
 
 const KINDS: [MaterialKind, string][] = [["lecture", "Лекция"], ["words", "Слова"], ["test", "Тест"]];
 const KIND_NOTE: Record<MaterialKind, string> = {
-  lecture: "Текст: ИИ сделает из него карточки и вопросы.",
+  lecture: "Текст: ИИ сделает из него карточки, вопросы и конспект.",
   words: "Список «слово — перевод» или «термин — определение».",
   test: "Готовые вопросы с вариантами ответа.",
 };
 
 /** The one way to add anything: a file, a text, or a card written by hand. */
-export function AddSheet({ open, onClose, ...p }: Props) {
+export function AddSheet({ open, onClose, from, ...p }: Props) {
   return (
-    <Sheet open={open} title="Добавить материал" onClose={onClose}>
-      {open && <AddForm {...p} />}
+    <Sheet open={open} title={from ? "Ещё из материала" : "Добавить материал"} onClose={onClose}>
+      {open && (from ? <MoreForm from={from} {...p} /> : <AddForm {...p} />)}
     </Sheet>
   );
 }
 
-function AddForm({ decks, topicId, initialText, onDone, onManual, onLogin }: Omit<Props, "open" | "onClose">) {
+const nothing = () => {};
+function MoreForm({ from, decks, topicId, onDone, onLogin }: Omit<Props, "open" | "onClose" | "from"> & { from: MoreFrom }) {
+  const parts = useLiveQuery(() => db.parts.where("docId").equals(from.doc.id).sortBy("i"), [from.doc.id]);
+  if (!parts) return null;
+  return (
+    <>
+      <div className="doc-file"><b>{from.doc.name}</b></div>
+      <DocForm
+        parts={parts.map((p) => p.text)}
+        name={from.doc.name}
+        from={{ id: from.doc.id, part: from.part, kind: from.kind }}
+        decks={decks}
+        topicId={topicId}
+        onDone={onDone}
+        onLogin={onLogin}
+        onMade={nothing}
+      />
+    </>
+  );
+}
+
+function AddForm({ decks, topicId, initialText, onDone, onManual, onLogin }: Omit<Props, "open" | "onClose" | "from">) {
   const [material, setMaterial] = useState<Material | null>(null);
   const [text, setText] = useState(initialText ?? "");
   const [over, setOver] = useState(false);
@@ -44,6 +71,7 @@ function AddForm({ decks, topicId, initialText, onDone, onManual, onLogin }: Omi
   const [error, setError] = useState("");
   // the AI has answered: the choice of material is hidden, so a stray tap cannot throw the result away
   const [made, setMade] = useState(false);
+  const parts = useMemo(() => (material?.type === "text" ? splitDoc(material.text) : []), [material]);
 
   const read = async (files: File[]) => {
     if (!files.length) return;
@@ -87,7 +115,7 @@ function AddForm({ decks, topicId, initialText, onDone, onManual, onLogin }: Omi
               </div>}
               {material.kind === "words" ? <WordsForm {...common} material={material} />
                 : material.kind === "test" ? <TestForm {...common} material={material} />
-                : material.type === "text" && <DocForm {...common} text={material.text} name={material.name} onLogin={onLogin} onMade={setMade} />}
+                : material.type === "text" && <DocForm {...common} parts={parts} name={material.name} onLogin={onLogin} onMade={setMade} />}
             </>
           )}
       </>

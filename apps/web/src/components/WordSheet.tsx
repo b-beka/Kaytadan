@@ -5,6 +5,7 @@ import { useUi } from "../lib/ui";
 import { LIMITS, stamp } from "../lib/clock";
 import { lookupWord, useEnrich } from "../lib/enrich";
 import { Sheet } from "./Sheet";
+import { SourceButton } from "./Source";
 
 interface Props {
   open: boolean;
@@ -14,12 +15,13 @@ interface Props {
   decks: Deck[];
   defaultDeckId?: string;
   onClose: () => void;
+  onSource: (card: Card) => void;
 }
 
-export function WordSheet({ open, card, initialWord, decks, defaultDeckId, onClose }: Props) {
+export function WordSheet({ open, card, initialWord, decks, defaultDeckId, onClose, onSource }: Props) {
   return (
     <Sheet open={open} title={card ? "Карточка" : "Новая карточка"} onClose={onClose}>
-      <WordForm key={card?.id ?? `new:${initialWord ?? ""}`} card={card} initialWord={initialWord} decks={decks} defaultDeckId={defaultDeckId} onClose={onClose} />
+      <WordForm key={card?.id ?? `new:${initialWord ?? ""}`} card={card} initialWord={initialWord} decks={decks} defaultDeckId={defaultDeckId} onClose={onClose} onSource={onSource} />
     </Sheet>
   );
 }
@@ -30,7 +32,7 @@ const fromCard = (c: Card): WordInput => ({
   word: c.word, translation: c.translation ?? "", ipa: c.ipa ?? "", pos: c.pos ?? "", example: c.example ?? "", note: c.note ?? "", wrong: c.wrong ?? "", usage: c.usage ?? "",
 });
 
-function WordForm({ card, initialWord, decks, defaultDeckId, onClose }: Omit<Props, "open">) {
+function WordForm({ card, initialWord, decks, defaultDeckId, onClose, onSource }: Omit<Props, "open">) {
   const { toast, haptic, prefs } = useUi();
   const { available } = useEnrich();
   const [looking, setLooking] = useState(false);
@@ -175,6 +177,7 @@ function WordForm({ card, initialWord, decks, defaultDeckId, onClose }: Omit<Pro
       ) : (
         <p className="note">Пустые поля приложение дополнит из словаря, когда подключится к вашему серверу.</p>
       )}
+      {card && <SourceButton card={card} onClick={() => onSource(card)} className="btn" />}
       <button type="submit" className="btn primary" style={{ minHeight: 50 }}>{card ? "Сохранить" : "Добавить"}</button>
       {!card && <button type="button" className="btn" style={{ minHeight: 46 }} onClick={() => save(true)}>Добавить и ввести следующее</button>}
       {card && <button type="button" className="btn danger" style={{ minHeight: 46 }} onClick={remove}>Удалить карточку</button>}

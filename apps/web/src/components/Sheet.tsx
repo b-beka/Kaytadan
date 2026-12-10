@@ -22,7 +22,8 @@ export function Sheet({ open, title, onClose, children }: Props) {
     const t = window.setTimeout(() => {
       if (!ref.current?.contains(document.activeElement)) ref.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
     }, 320);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
+    // two panels may be open, one over the other: only the top one closes
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && [...document.querySelectorAll(".sheet.open")].at(-1) === ref.current && closeRef.current();
     window.addEventListener("keydown", onKey);
     return () => {
       window.clearTimeout(t);

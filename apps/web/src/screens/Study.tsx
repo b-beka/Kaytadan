@@ -9,6 +9,7 @@ import { TypeCard, typePair } from "./TypeCard";
 import { mediaUrl } from "../lib/media";
 import { useUsage } from "../lib/usage";
 import { Sentences } from "../components/Sentences";
+import { SourceButton } from "../components/Source";
 
 /** Resolves a card picture ("media:<hash>") to a displayable URL. */
 function CardImage({ refId }: { refId: string }) {
@@ -45,9 +46,11 @@ interface Props {
   onAdd: () => void;
   /** open the practice modes; "cram" goes straight to "Повторить всё сейчас" */
   onPractice: (mode?: "cram") => void;
+  /** show the paragraph of the material the card was made from */
+  onSource: (card: Card) => void;
 }
 
-export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice }: Props) {
+export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice, onSource }: Props) {
   const { prefs, toast, haptic } = useUi();
   const [now, setNow] = useState(() => Date.now());
   const [undos, setUndos] = useState<AnswerUndo[]>([]);
@@ -205,6 +208,7 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
           stateLabel={stateLabel}
           onAnswer={(g) => onAnswer(current, g)}
           onEdit={() => onEdit(current)}
+          onSource={() => onSource(current)}
         />
       ) : current ? (
         <StudyCard
@@ -219,6 +223,7 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
           onAnswer={(g) => onAnswer(current, g)}
           onUndo={() => undo()}
           onEdit={() => onEdit(current)}
+          onSource={() => onSource(current)}
         />
       ) : cards && today ? (
         <Finished cards={cards} today={today.length} correct={today.filter((r) => r.grade > 0).length} now={now} all={all} onAdd={onAdd} onBack={onBack} onPractice={onPractice} />
@@ -306,9 +311,10 @@ interface CardProps {
   onAnswer: (g: Grade) => void;
   onUndo: () => void;
   onEdit: () => void;
+  onSource: () => void;
 }
 
-function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel, onAnswer, onUndo, onEdit }: CardProps) {
+function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel, onAnswer, onUndo, onEdit, onSource }: CardProps) {
   const { haptic } = useUi();
   const [flipped, setFlipped] = useState(false);
   const swipeRef = useRef<HTMLDivElement>(null);
@@ -493,6 +499,7 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel
                 {card.falseFriend && <span className="ff">{card.falseFriend}</span>}
                 <Sentences card={card} />
                 {card.note && !aiNote && <p className="ex" style={{ fontStyle: "normal" }}>{card.note}</p>}
+                <SourceButton card={card} onClick={onSource} />
               </div>
               <span className="face-hint">{card.translation ? "" : subject ? "Добавьте ответ через «Изменить»" : "Добавьте перевод через «Изменить»"}</span>
             </div>

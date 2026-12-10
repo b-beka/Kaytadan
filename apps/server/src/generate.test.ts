@@ -17,6 +17,15 @@ describe("clean", () => {
     const out = clean("quiz", { questions: [ok, { ...ok, answer: 4 }, { ...ok, options: ["a", "a", "b", "c"] }, { ...ok, answer: "1" }] }, 10);
     expect(out.kind === "quiz" && out.questions).toEqual([ok, { ...ok, answer: 1 }]);
   });
+
+  it("keeps the words copied from the document", () => {
+    expect(clean("cards", { cards: [{ word: "a", translation: "b", quote: " конечная  последовательность " }] }, 5)).toEqual({ kind: "cards", cards: [{ word: "a", translation: "b", quote: "конечная последовательность" }] });
+  });
+
+  it("summary: empty sections and odd values are dropped", () => {
+    const out = clean("summary", { about: "О шагах", sections: [{ title: "Шаги", points: ["Конечны", "", 5] }, { title: "Пусто", points: [] }, null, { points: ["Без названия"] }] }, 10);
+    expect(out).toEqual({ kind: "summary", summary: { about: "О шагах", sections: [{ title: "Шаги", points: ["Конечны"] }, { title: "", points: ["Без названия"] }] } });
+  });
 });
 
 describe("generate", () => {
@@ -36,6 +45,19 @@ describe("generate", () => {
     await expect(gen(reply({}), null).generate("u1", "quiz", DOC, 5, "ru", 0)).rejects.toMatchObject({ status: 503 });
     await expect(gen(reply({}, 429)).generate("u1", "quiz", DOC, 5, "ru", 0)).rejects.toMatchObject({ status: 429 });
     await expect(gen(reply({ questions: [] })).generate("u1", "quiz", DOC, 5, "ru", 0)).rejects.toMatchObject({ status: 502 });
+  });
+
+  it("tells the AI what the student already has; a summary without points is an error", async () => {
+    let sent = "";
+    const f = (async (_url: string, init: RequestInit) => {
+      sent = JSON.parse(String(init.body)).messages[0].content;
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{"cards":[{"word":"a","translation":"b"}]}' } }] }));
+    }) as unknown as typeof fetch;
+    await gen(f).generate("u1", "cards", DOC, 3, "ru", 0, "terms", ["Алгоритм"]);
+    expect(sent).toContain('<known>\n["Алгоритм"]');
+    await gen(f).generate("u1", "cards", DOC, 3, "ru", 0);
+    expect(sent).not.toContain("<known>");
+    await expect(gen(reply({ about: "x", sections: [] })).generate("u1", "summary", DOC, 3, "ru", 0)).rejects.toMatchObject({ status: 502 });
   });
 
   it("limits generations per account per day", async () => {

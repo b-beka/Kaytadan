@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import { DEFAULT_PREFS, OPTIONAL_FIELDS, schedule, touchCard, uid, type Algorithm, type Card, type Deck, type Grade, type Prefs, type Review, type Suggestion } from "@kaytadan/core";
+import { DEFAULT_PREFS, OPTIONAL_FIELDS, schedule, touchCard, uid, type Algorithm, type Card, type Deck, type Doc, type DocPart, type Grade, type Prefs, type Review, type Suggestion } from "@kaytadan/core";
 import { stamp } from "./clock";
 import type { MediaRow } from "./media";
 
@@ -19,6 +19,9 @@ class KaytadanDB extends Dexie {
   suggestions!: Table<Suggestion, string>;
   /** pictures and recordings (e.g. from Anki decks), by SHA-256 */
   media!: Table<MediaRow, string>;
+  /** materials kept in topics and their text */
+  docs!: Table<Doc, string>;
+  parts!: Table<DocPart, string>;
   constructor() {
     super("kaytadan");
     this.version(1).stores({
@@ -53,6 +56,12 @@ class KaytadanDB extends Dexie {
       });
     this.version(4).stores({ suggestions: "id, cardId, status" });
     this.version(5).stores({ media: "id, uploaded" });
+    // v6: materials. An older app skipped them while downloading, so everything is downloaded once more
+    this.version(6)
+      .stores({ docs: "id, deckId, updatedAt", parts: "id, docId, updatedAt" })
+      .upgrade(async (tx) => {
+        await tx.table("kv").where("key").equals("sync.cursor").modify({ value: 0 });
+      });
   }
 }
 
@@ -133,6 +142,9 @@ export interface Backup {
   cards: Card[];
   reviews: Review[];
   prefs: Prefs;
+  /** absent in copies made before materials existed */
+  docs?: Doc[];
+  parts?: DocPart[];
 }
 
 export async function exportAll(): Promise<Backup> {
@@ -144,6 +156,8 @@ export async function exportAll(): Promise<Backup> {
     cards: await db.cards.toArray(),
     reviews: await db.reviews.toArray(),
     prefs: await getPrefs(),
+    docs: await db.docs.toArray(),
+    parts: await db.parts.toArray(),
   };
 }
 
@@ -155,8 +169,10 @@ export async function importAll(b: Backup) {
   // every device; anything newer that only exists on the server comes back on the next download.
   const at = stamp();
   const cards = b.cards.map((c) => normalizeCard(c, at));
-  await db.transaction("rw", [db.decks, db.cards, db.reviews, db.kv], async () => {
-    await Promise.all([db.decks.clear(), db.cards.clear(), db.reviews.clear()]);
+  await db.transaction("rw", [db.decks, db.cards, db.reviews, db.kv, db.docs, db.parts], async () => {
+    await Promise.all([db.decks.clear(), db.cards.clear(), db.reviews.clear(), db.docs.clear(), db.parts.clear()]);
+    await db.docs.bulkPut((b.docs ?? []).map((d) => ({ ...d, updatedAt: at })));
+    await db.parts.bulkPut((b.parts ?? []).map((p) => ({ ...p, updatedAt: at })));
     await db.decks.bulkPut(b.decks.map((d) => ({ ...d, updatedAt: at })));
     await db.cards.bulkPut(cards);
     await db.reviews.bulkPut((b.reviews ?? []).map((r) => ({ ...r, updatedAt: r.updatedAt ?? r.at })));
@@ -179,7 +195,7 @@ function normalizeCard(c: Card, at: number): Card {
 }
 
 export async function wipeAll() {
-  await db.transaction("rw", [db.decks, db.cards, db.reviews, db.kv, db.suggestions], async () => {
-    await Promise.all([db.decks.clear(), db.cards.clear(), db.reviews.clear(), db.kv.clear(), db.suggestions.clear()]);
+  await db.transaction("rw", [db.decks, db.cards, db.reviews, db.kv, db.suggestions, db.docs, db.parts], async () => {
+    await Promise.all([db.docs.clear(), db.parts.clear(), db.decks.clear(), db.cards.clear(), db.reviews.clear(), db.kv.clear(), db.suggestions.clear()]);
   });
 }

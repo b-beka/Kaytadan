@@ -1,7 +1,7 @@
 import { newSrs } from "./srs.ts";
 import { OPTIONAL_FIELDS, SOURCED_FIELDS, type Card, type CardGroup, type FieldSource, type OptionalField } from "./types.ts";
 
-export type WordInput = { word: string } & Partial<Record<OptionalField | "note" | "falseFriend" | "wrong" | "usage", string>>;
+export type WordInput = { word: string } & Partial<Record<OptionalField | "note" | "falseFriend" | "wrong" | "usage" | "src", string>>;
 
 export const uid = () => crypto.randomUUID();
 const clean = (v: string | undefined) => v?.trim() || undefined;
@@ -32,6 +32,7 @@ export function makeCard(deckId: string, w: WordInput, now: number, source: Fiel
     note: clean(w.note),
     falseFriend: clean(w.falseFriend),
     ...(cleanWrong(w.wrong) ? { wrong: cleanWrong(w.wrong) } : {}),
+    ...(w.src ? { src: w.src } : {}),
     ...newSrs(now),
     fieldSource,
     locked,

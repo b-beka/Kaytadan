@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import type { Card, Deck, PracticeItem } from "@kaytadan/core";
+import type { Card, Deck, PracticeItem, SourceRef } from "@kaytadan/core";
 import { db } from "./lib/db";
 import { useUi } from "./lib/ui";
 import { Study } from "./screens/Study";
 import { Today } from "./screens/Today";
 import { Topics } from "./screens/Topics";
 import { Topic } from "./screens/Topic";
+import { DocPage } from "./screens/DocPage";
 import { Together, TOGETHER_KEY } from "./screens/Together";
 import { Me, type MePage } from "./screens/Me";
 import { WordSheet } from "./components/WordSheet";
-import { AddSheet } from "./components/AddSheet";
+import { AddSheet, type MoreFrom } from "./components/AddSheet";
 import { DeckSheet } from "./components/DeckSheet";
+import { SourceSheet } from "./components/Source";
 import { AuthSheet, type AuthRequest } from "./components/AuthSheet";
 import { EnrichSheet } from "./components/EnrichSheet";
 import { TestSheet } from "./components/TestSheet";
@@ -23,8 +25,8 @@ import { PracticeSheet, type Mode } from "./components/Practice";
 import { IconCards, IconDecks, IconPeople, IconPlus, IconUser } from "./components/Icons";
 
 type Tab = "today" | "topics" | "together" | "me";
-/** What is on the screen: a section, and inside it maybe a topic, a study session or a settings page. */
-interface View { tab: Tab; topic?: string; study?: string; page?: MePage }
+/** What is on the screen: a section, and inside it maybe a topic, its material (at a paragraph), a study session or a settings page. */
+interface View { tab: Tab; topic?: string; doc?: string; at?: { part: number; par: number }; study?: string; page?: MePage }
 /** Old names still come from installed shortcuts and reminders. */
 const TAB_OF: Record<string, Tab> = { study: "today", decks: "topics", stats: "together", today: "today", topics: "topics", together: "together", me: "me" };
 
@@ -55,12 +57,12 @@ export function App() {
   const openPage = (v: View) => show(v, "push");
   const back = () => {
     if (history.state?.depth > 0) history.back();
-    else show(view.study && view.topic ? { tab: "topics", topic: view.topic } : { tab: view.tab }, "replace");
+    else show((view.study || view.doc) && view.topic ? { tab: "topics", topic: view.topic } : { tab: view.tab }, "replace");
   };
   useEffect(() => {
     const on = (e: PopStateEvent) => {
       // "back" with a panel open closes the panel and stays on the page
-      const panel = document.querySelector<HTMLElement>(".sheet.open");
+      const panel = [...document.querySelectorAll<HTMLElement>(".sheet.open")].at(-1);
       if (panel) {
         history.pushState({ view: viewRef.current, depth: (e.state?.depth ?? 0) + 1 }, "", "/");
         panel.querySelector<HTMLElement>('.sheet-head [aria-label="Закрыть"]')?.click();
@@ -79,7 +81,8 @@ export function App() {
     }
   });
   const [wordSheet, setWordSheet] = useState<{ card?: Card; word?: string } | null>(null);
-  const [add, setAdd] = useState<{ topicId?: string; text?: string } | null>(null);
+  const [add, setAdd] = useState<{ topicId?: string; text?: string; from?: MoreFrom } | null>(null);
+  const [source, setSource] = useState<Card | null>(null);
   const [deckSheet, setDeckSheet] = useState<{ deck?: Deck } | null>(null);
   const [auth, setAuth] = useState<AuthRequest | null>(null);
   const [enrichOpen, setEnrichOpen] = useState(false);
@@ -196,6 +199,11 @@ export function App() {
     pickDeck(id);
     if (!(view.topic === id && !view.study)) openPage({ tab: "topics", topic: id });
   };
+  const openDoc = (topic: string, doc: string, at?: SourceRef) => {
+    setSource(null);
+    setWordSheet(null);
+    openPage({ tab: "topics", topic, doc, ...(at ? { at: { part: at.part, par: at.par } } : {}) });
+  };
   const login = () => setAuth({ mode: "login" });
 
   const tabs: [Tab, string, typeof IconCards][] = [["today", "Сегодня", IconCards], ["topics", "Темы", IconDecks]];
@@ -209,7 +217,7 @@ export function App() {
 
   return (
     <div className="shell">
-      <main className="screen" key={`${tab}:${view.topic ?? ""}:${view.study ? "study" : ""}:${view.page ?? ""}`}>
+      <main className="screen" key={`${tab}:${view.topic ?? ""}:${view.doc ?? ""}:${view.study ? "study" : ""}:${view.page ?? ""}`}>
         {view.study ? (
           allDecks && (
             <Study
@@ -220,6 +228,7 @@ export function App() {
               onEdit={(card) => setWordSheet({ card })}
               onAdd={() => setAdd({ topicId: view.study === "all" ? undefined : view.study })}
               onPractice={(mode) => setPractice({ mode: mode ?? null })}
+              onSource={setSource}
             />
           )
         ) : tab === "today" ? (
@@ -232,7 +241,15 @@ export function App() {
             onStats={() => openPage({ tab: "me", page: "stats" })}
           />
         ) : tab === "topics" ? (
-          view.topic ? (
+          view.topic && view.doc ? (
+            <DocPage
+              docId={view.doc}
+              at={view.at}
+              onBack={back}
+              onMake={(doc, part, kind) => setAdd({ topicId: doc.deckId, from: { doc, part, kind } })}
+              onLogin={login}
+            />
+          ) : view.topic ? (
             <Topic
               deckId={view.topic}
               onBack={back}
@@ -242,6 +259,7 @@ export function App() {
               onAdd={() => setAdd({ topicId: view.topic })}
               onEditTopic={(deck) => setDeckSheet({ deck })}
               onEditCard={(card) => setWordSheet({ card })}
+              onOpenDoc={(id) => openDoc(view.topic!, id)}
             />
           ) : (
             <Topics
@@ -269,17 +287,19 @@ export function App() {
         {tabs2.map(tabBtn)}
       </nav>
 
-      <WordSheet open={!!wordSheet} card={wordSheet?.card} initialWord={wordSheet?.word} decks={decks} defaultDeckId={current?.id} onClose={() => setWordSheet(null)} />
+      <WordSheet open={!!wordSheet} card={wordSheet?.card} initialWord={wordSheet?.word} decks={decks} defaultDeckId={current?.id} onClose={() => setWordSheet(null)} onSource={setSource} />
       <AddSheet
         open={!!add}
         decks={decks}
         topicId={add?.topicId}
+        from={add?.from}
         initialText={add?.text}
         onClose={() => setAdd(null)}
         onDone={added}
         onManual={() => { setAdd(null); if (decks.length) setWordSheet({}); else setDeckSheet({}); }}
         onLogin={() => { setAdd(null); login(); }}
       />
+      <SourceSheet card={source ?? undefined} onClose={() => setSource(null)} onOpen={(topic, ref) => openDoc(topic, ref.doc, ref)} />
       <AuthSheet request={auth} onClose={() => setAuth(null)} />
       <EnrichSheet open={enrichOpen} onClose={() => setEnrichOpen(false)} />
       <PracticeSheet open={!!practice} decks={decks} defaultDeckId={current?.id} startMode={practice?.mode} startItems={practice?.items} onClose={() => setPractice(null)} onTest={() => { setPractice(null); setTestOpen(true); }} />

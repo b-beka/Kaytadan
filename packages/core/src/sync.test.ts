@@ -84,4 +84,18 @@ describe("clock and limits", () => {
     const { MAX_RECORD_BYTES } = await import("./sync.ts");
     expect(isValidRecord("card", "c1", { ...base(), note: "x".repeat(MAX_RECORD_BYTES) })).toBe(false);
   });
+
+  it("materials: long texts are accepted, broken ones are not, the newest wins", () => {
+    const part = { id: "m1:0", docId: "m1", i: 0, text: "я".repeat(12_000), updatedAt: T0 };
+    const doc = { id: "m1", deckId: "d1", name: "Лекция", chars: 12_000, parts: 1, createdAt: T0, updatedAt: T0 };
+    expect(isValidRecord("part", "m1:0", part)).toBe(true);
+    expect(isValidRecord("part", "m1:0", { ...part, text: "я".repeat(20_001) })).toBe(false);
+    expect(isValidRecord("part", "m1:0", { ...part, summary: "текст" })).toBe(false);
+    expect(isValidRecord("doc", "m1", doc)).toBe(true);
+    expect(isValidRecord("doc", "m1", { ...doc, parts: "1" })).toBe(false);
+    expect(isValidRecord("later" as "doc", "m1", doc)).toBe(false);
+    const renamed = { ...doc, name: "Клетка", updatedAt: T0 + 1 };
+    expect(mergeRecord("doc", doc, renamed)).toEqual(renamed);
+    expect(mergeRecord("doc", renamed, doc)).toEqual(renamed);
+  });
 });

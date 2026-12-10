@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { checkAnswer, formatInterval, preview, type Card, type Grade, type Verdict } from "@kaytadan/core";
 import { playWord, useUi } from "../lib/ui";
 import { Sentences } from "../components/Sentences";
+import { SourceButton } from "../components/Source";
 import { useMeaningCheck, type Meaning } from "../lib/meaning";
 import { IconEdit, IconSpeak } from "../components/Icons";
 
@@ -24,10 +25,11 @@ interface Props {
   stateLabel: string;
   onAnswer: (g: Grade) => void;
   onEdit: () => void;
+  onSource: () => void;
 }
 
 /** Study by typing: the app checks the answer and gives the grade itself. */
-export function TypeCard({ card, lang, reverse, subject, stateLabel, onAnswer, onEdit }: Props) {
+export function TypeCard({ card, lang, reverse, subject, stateLabel, onAnswer, onEdit, onSource }: Props) {
   const { prefs, haptic } = useUi();
   const { ask, expect } = typePair(card, reverse);
   const [given, setGiven] = useState("");
@@ -87,6 +89,7 @@ export function TypeCard({ card, lang, reverse, subject, stateLabel, onAnswer, o
                 <span className="type-expect">{expect}</span>
                 {meaning?.why && <span className="type-why">{meaning.why}</span>}
                 <Sentences card={card} />
+                <SourceButton card={card} onClick={onSource} />
               </div>
             )}
           </div>

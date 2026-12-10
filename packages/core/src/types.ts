@@ -1,3 +1,5 @@
+import type { Summary } from "./docs.ts";
+
 export type CardState = "new" | "learn" | "rev";
 /** 0 = Снова, 1 = Трудно, 2 = Хорошо, 3 = Легко */
 export type Grade = 0 | 1 | 2 | 3;
@@ -22,6 +24,33 @@ export interface Deck {
   createdAt: number;
   updatedAt: number;
   archived?: boolean;
+  deleted?: boolean;
+}
+
+/** A material kept in a topic (a lecture, a chapter). Its text lives in the parts. */
+export interface Doc {
+  id: string;
+  deckId: string;
+  name: string;
+  /** length of the whole text */
+  chars: number;
+  parts: number;
+  createdAt: number;
+  updatedAt: number;
+  deleted?: boolean;
+}
+
+/** One part of a material: as much text as the AI reads at once. The text never changes. */
+export interface DocPart {
+  /** "<doc id>:<number>" */
+  id: string;
+  docId: string;
+  /** number of the part, from 0 */
+  i: number;
+  /** paragraphs, one per line */
+  text: string;
+  summary?: Summary;
+  updatedAt: number;
   deleted?: boolean;
 }
 
@@ -63,6 +92,8 @@ export interface Card extends SrsFields {
   wrong?: string;
   /** simple sentences with the word, one per line: "sentence | translation"; "" = removed by the user */
   usage?: string;
+  /** the paragraph of a material the card was made from: "<doc id>:<part>:<paragraph>" */
+  src?: string;
   /** where the card came from, e.g. "anki:<note guid>" — used to skip duplicates on a repeated import */
   origin?: string;
   /** when the card was last looked up in dictionaries (even if nothing was found) */
@@ -80,7 +111,7 @@ export interface Card extends SrsFields {
 }
 
 /** Text fields of a card; each one keeps its own change time, so edits from different devices combine. */
-export const CONTENT_FIELDS = ["word", "translation", "ipa", "pos", "example", "note", "falseFriend", "level", "audioUrl", "image", "enrichedAt", "wrong", "usage"] as const;
+export const CONTENT_FIELDS = ["word", "translation", "ipa", "pos", "example", "note", "falseFriend", "level", "audioUrl", "image", "enrichedAt", "wrong", "usage", "src"] as const;
 export type ContentField = (typeof CONTENT_FIELDS)[number];
 /** Change-time keys: each content field, srs = learning progress, deck, del = deleted flag; "content" is the pre-per-field fallback */
 export type CardGroup = ContentField | "content" | "srs" | "deck" | "del";

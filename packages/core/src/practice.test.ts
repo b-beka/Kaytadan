@@ -39,12 +39,14 @@ describe("practice modes", () => {
 
   it("pairs rounds have distinct answers and use every card once", () => {
     const dup = [...items, { id: "x", q: "w9", a: "Яблоко" }];
-    const rounds = pairRounds(dup, 6);
-    expect(rounds.flat().map((r) => r.id).sort()).toEqual(dup.map((d) => d.id).sort());
-    for (const r of rounds) {
-      const answers = r.map((x) => x.a.toLowerCase());
-      expect(new Set(answers).size).toBe(answers.length);
-      expect(r.length).toBeGreaterThan(1);
+    for (let n = 0; n < 300; n++) {
+      const rounds = pairRounds(dup, 6);
+      expect(rounds.flat().map((r) => r.id).sort()).toEqual(dup.map((d) => d.id).sort());
+      for (const r of rounds) {
+        const answers = r.map((x) => x.a.toLowerCase());
+        expect(new Set(answers).size).toBe(answers.length);
+        expect(r.length).toBeGreaterThan(1);
+      }
     }
   });
 

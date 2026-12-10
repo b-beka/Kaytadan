@@ -10,10 +10,12 @@ import { SyncProvider } from "./lib/sync";
 import { EnrichProvider } from "./lib/enrich";
 import { initPwa } from "./lib/pwa";
 import { watchKeyboard } from "./lib/keyboard";
+import { clearDeletedDocs } from "./lib/docs";
 
 applyLook(loadLook());
 initPwa();
 watchKeyboard();
+clearDeletedDocs().catch(() => {});
 
 seedIfFirstRun()
   .catch((e) => console.error("seed failed", e))

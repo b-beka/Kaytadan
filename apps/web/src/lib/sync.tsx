@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { isValidRecord, mergeRecord, recordTime, stableJson, type SettingRecord, type SyncChange, type SyncData, type SyncKind } from "@kaytadan/core";
+import { isValidRecord, mergeRecord, recordTime, stableJson, type DocPart, type SettingRecord, type SyncChange, type SyncData, type SyncKind } from "@kaytadan/core";
 import { db } from "./db";
 import { removeDuplicateExamples } from "./seed";
 import { clock } from "./clock";
@@ -17,6 +17,8 @@ import { useAccount } from "./account";
 const K = { cursor: "sync.cursor", pushedAt: "sync.pushedAt", syncedAt: "sync.syncedAt", user: "sync.user", userLogin: "sync.userLogin", lastAt: "sync.lastAt", rejected: "sync.rejected" };
 const SETTINGS = ["prefs", "look"];
 const BATCH = 500;
+/** text of materials in one upload; the server takes up to 8 MB at once */
+const BATCH_CHARS = 1_500_000;
 const SAFETY_MS = 3000;
 
 async function kvGet<T>(key: string): Promise<T | undefined> {
@@ -25,10 +27,12 @@ async function kvGet<T>(key: string): Promise<T | undefined> {
 const kvSet = (key: string, value: unknown) => db.kv.put({ key, value });
 
 async function collect(since: number): Promise<SyncChange[]> {
-  const [decks, cards, reviews] = await Promise.all([
+  const [decks, cards, reviews, docs, parts] = await Promise.all([
     db.decks.where("updatedAt").above(since).toArray(),
     db.cards.where("updatedAt").above(since).toArray(),
     db.reviews.where("updatedAt").above(since).toArray(),
+    db.docs.where("updatedAt").above(since).toArray(),
+    db.parts.where("updatedAt").above(since).toArray(),
   ]);
   const settings: SyncChange[] = [];
   for (const id of SETTINGS) {
@@ -40,13 +44,33 @@ async function collect(since: number): Promise<SyncChange[]> {
     ...cards.map((c) => ({ kind: "card" as const, id: c.id, data: c })),
     ...reviews.map((r) => ({ kind: "review" as const, id: r.id, data: r })),
     ...settings,
+    ...docs.map((d) => ({ kind: "doc" as const, id: d.id, data: d })),
+    ...parts.map((p) => ({ kind: "part" as const, id: p.id, data: p })),
   ];
+}
+
+/** Uploads of at most BATCH records and BATCH_CHARS of text. */
+function batches(all: SyncChange[]): SyncChange[][] {
+  const out: SyncChange[][] = [];
+  let cur: SyncChange[] = [], chars = 0;
+  for (const ch of all) {
+    const n = ch.kind === "part" ? (ch.data as DocPart).text.length : 0;
+    if (cur.length >= BATCH || (cur.length && chars + n > BATCH_CHARS)) {
+      out.push(cur);
+      cur = [];
+      chars = 0;
+    }
+    cur.push(ch);
+    chars += n;
+  }
+  if (cur.length) out.push(cur);
+  return out;
 }
 
 async function apply(changes: SyncChange[]) {
   if (!changes.length) return;
   for (const ch of changes) clock.observe(recordTime(ch.kind, ch.data));
-  await db.transaction("rw", [db.decks, db.cards, db.reviews, db.kv], async () => {
+  await db.transaction("rw", [db.decks, db.cards, db.reviews, db.kv, db.docs, db.parts], async () => {
     for (const ch of changes) {
       if (!isValidRecord(ch.kind, ch.id, ch.data)) continue;
       if (ch.kind === "setting") {
@@ -64,13 +88,13 @@ async function apply(changes: SyncChange[]) {
     }
   });
 }
-const tableOf = (k: Exclude<SyncKind, "setting">) => (k === "deck" ? db.decks : k === "card" ? db.cards : db.reviews);
+const tableOf = (k: Exclude<SyncKind, "setting">) => ({ deck: db.decks, card: db.cards, review: db.reviews, doc: db.docs, part: db.parts })[k];
 
 /** True only when the device holds exactly the example decks and cards it was born with, unchanged. */
 async function onlyUntouchedExamples(): Promise<boolean> {
   const seedDecks = new Set((await kvGet<string[]>("seed.decks")) ?? []);
   const seedCards = new Set((await kvGet<string[]>("seed.cards")) ?? []);
-  if (!seedCards.size || (await db.reviews.count()) > 0) return false;
+  if (!seedCards.size || (await db.reviews.count()) > 0 || (await db.docs.count()) > 0) return false;
   const decks = await db.decks.toArray();
   if (decks.length !== seedDecks.size || !decks.every((d) => seedDecks.has(d.id) && d.updatedAt === d.createdAt && !d.deleted)) return false;
   const cards = await db.cards.toArray();
@@ -94,12 +118,12 @@ async function runSync(userId: string, retried = false): Promise<void> {
   const started = clock.now();
   const pushedAt = (await kvGet<number>(K.pushedAt)) ?? 0;
   let cursor = (await kvGet<number>(K.cursor)) ?? 0;
-  const outgoing = await collect(pushedAt);
+  const outgoing = batches(await collect(pushedAt));
   let rejected = 0;
   let i = 0;
   let more = true;
   while (i < outgoing.length || more) {
-    const res = await api<SyncResult>("/api/sync", { body: { since: cursor, changes: outgoing.slice(i, i + BATCH) } });
+    const res = await api<SyncResult>("/api/sync", { body: { since: cursor, changes: outgoing[i] ?? [] } });
     if (res.userId !== userId) throw new Error("Аккаунт сменился во время синхронизации — повторите");
     if (res.reset && !retried) {
       // the server's database was restored from a backup: upload everything again and re-download
@@ -107,7 +131,7 @@ async function runSync(userId: string, retried = false): Promise<void> {
       await kvSet(K.cursor, 0);
       return runSync(userId, true);
     }
-    i += BATCH;
+    i++;
     rejected += res.rejected.length;
     await apply(res.changes);
     cursor = res.cursor;
@@ -149,14 +173,16 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const pending =
     useLiveQuery(async () => {
       const p = (await kvGet<number>(K.syncedAt)) ?? (await kvGet<number>(K.pushedAt)) ?? 0;
-      const [d, c, r] = await Promise.all([
+      const counts = await Promise.all([
         db.decks.where("updatedAt").above(p).count(),
         db.cards.where("updatedAt").above(p).count(),
         db.reviews.where("updatedAt").above(p).count(),
+        db.docs.where("updatedAt").above(p).count(),
+        db.parts.where("updatedAt").above(p).count(),
       ]);
       let s = 0;
       for (const id of SETTINGS) if (((await db.kv.get(id))?.updatedAt ?? 0) > p) s++;
-      return d + c + r + s;
+      return counts.reduce((a, b) => a + b, s);
     }, []) ?? 0;
 
   const syncNow = useCallback(async () => {
@@ -174,8 +200,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           setError(`Данные устройства принадлежат аккаунту «${was}»`);
           return;
         }
-        await db.transaction("rw", [db.decks, db.cards, db.reviews, db.kv, db.media], async () => {
-          await Promise.all([db.decks.clear(), db.cards.clear(), db.reviews.clear()]);
+        await db.transaction("rw", [db.decks, db.cards, db.reviews, db.kv, db.media, db.docs, db.parts], async () => {
+          await Promise.all([db.decks.clear(), db.cards.clear(), db.reviews.clear(), db.docs.clear(), db.parts.clear()]);
           // the previous account's files that never reached its server must not go to the new account
           await db.media.where("uploaded").equals(0).delete();
           // the previous account's settings must not overwrite the new account's

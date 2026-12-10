@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { Card, Deck } from "@kaytadan/core";
 import { db, updateDeck } from "../lib/db";
+import { useDocs } from "../lib/docs";
 import { usePlan } from "../lib/plan";
 import { plural } from "../lib/ui";
 import { IconMore, IconPlus, IconSearch } from "../components/Icons";
@@ -20,12 +21,14 @@ interface Props {
   onAdd: () => void;
   onEditTopic: (deck: Deck) => void;
   onEditCard: (card: Card) => void;
+  onOpenDoc: (id: string) => void;
 }
 
 /** One topic: what is due, ways to study it, and every card in it. */
-export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEditTopic, onEditCard }: Props) {
+export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEditTopic, onEditCard, onOpenDoc }: Props) {
   const plan = usePlan();
   const cards = useLiveQuery(() => db.cards.where("deckId").equals(deckId).filter((c) => !c.deleted).sortBy("createdAt"), [deckId]);
+  const docs = useDocs(deckId);
   const [q, setQ] = useState("");
   const [shown, setShown] = useState(PAGE);
   const topic = plan?.topics.find((t) => t.deck.id === deckId);
@@ -35,7 +38,7 @@ export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEd
     if (gone) onBack();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gone]);
-  if (!topic || !cards) return null;
+  if (!topic || !cards || !docs) return null;
 
   const { deck, load } = topic;
   const find = q.trim().toLowerCase();
@@ -43,11 +46,38 @@ export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEd
   const known = load.total ? Math.round((load.known / load.total) * 100) : 0;
   const testable = cards.filter((c) => c.translation?.trim()).length >= 2;
 
+  const addBtn = <button className="link-btn add" onClick={onAdd}><IconPlus width={14} height={14} />Добавить</button>;
+  const materials = docs.length > 0 && (
+    <>
+      <div className="list-head">
+        <span className="label">Материалы</span>
+        {addBtn}
+      </div>
+      <div className="list">
+        {docs.map(({ doc, cards: n, summary }) => (
+          <button className="item plan-row" key={doc.id} onClick={() => onOpenDoc(doc.id)}>
+            <span>
+              <b>{doc.name}</b>
+              <small className="num">
+                {[
+                  n ? `${n} ${plural(n, "карточка", "карточки", "карточек")}` : "карточек пока нет",
+                  summary && "конспект",
+                  doc.parts > 1 && `${doc.parts} ${plural(doc.parts, "часть", "части", "частей")}`,
+                ].filter(Boolean).join(" · ")}
+              </small>
+            </span>
+            <span className="chev" aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+    </>
+  );
+
   return (
     <>
       <SubHead
         title={deck.name}
-        note={load.total ? `${load.total} ${plural(load.total, "карточка", "карточки", "карточек")} · выучено ${known}%` : "Пока пусто"}
+        note={load.total ? `${load.total} ${plural(load.total, "карточка", "карточки", "карточек")} · выучено ${known}%` : docs.length ? "Карточек пока нет" : "Пока пусто"}
         onBack={onBack}
       >
         <button className="icon-btn" onClick={() => onEditTopic(deck)} aria-label="Изменить или удалить тему" title="Изменить или удалить тему">
@@ -78,9 +108,10 @@ export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEd
               <button className="btn" onClick={onPractice}>Тренировки</button>
             </div>
           )}
+          {materials}
           <div className="list-head">
             <span className="label">Карточки</span>
-            <button className="link-btn add" onClick={onAdd}><IconPlus width={14} height={14} />Добавить</button>
+            {!docs.length && addBtn}
           </div>
           {cards.length > 8 && (
             <label className="search">
@@ -106,6 +137,11 @@ export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEd
               Показать ещё · {found.length - shown}
             </button>
           )}
+        </>
+      ) : materials ? (
+        <>
+          {materials}
+          <p className="hint-line">Откройте материал, чтобы сделать из него карточки или вопросы.</p>
         </>
       ) : (
         <div className="empty-state" style={{ height: "auto", paddingTop: 40 }}>
