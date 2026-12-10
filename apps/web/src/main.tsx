@@ -9,9 +9,11 @@ import { AccountProvider } from "./lib/account";
 import { SyncProvider } from "./lib/sync";
 import { EnrichProvider } from "./lib/enrich";
 import { initPwa } from "./lib/pwa";
+import { watchKeyboard } from "./lib/keyboard";
 
 applyLook(loadLook());
 initPwa();
+watchKeyboard();
 
 seedIfFirstRun()
   .catch((e) => console.error("seed failed", e))

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
   PALETTES,
+  PALETTE_GROUPS,
   clamp,
   colorAt,
   fillCss,
   hex2rgba,
   hsl2rgb,
   hsv2rgb,
+  lookVars,
   normHex,
   rgb2hex,
   rgb2hsl,
@@ -18,6 +20,8 @@ import {
   type Fill,
   type Look,
   type LookStyle,
+  type Palette,
+  type PaletteGroup,
 } from "@kaytadan/core";
 import { useUi } from "../lib/ui";
 import { IconEyedrop } from "./Icons";
@@ -25,9 +29,26 @@ import { IconEyedrop } from "./Icons";
 const STYLE_NAMES: [LookStyle, string][] = [["cards", "Карточки"], ["minimal", "Минимализм"], ["glass", "Стекло"]];
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 
+const samePalette = (p: Palette, cur: string) => JSON.stringify([p.accent, p.base]) === cur;
+/** in the last two groups a name continues the group's: "Чёрный" + "и лайм" */
+const fullName = (p: Palette) => (p.group === "black" ? `Чёрный ${p.name}` : p.group === "white" ? `Белый ${p.name}` : p.name);
+
+/** A tiny screen in the palette's colors: a card with a word and a button. */
+function PalettePreview({ p }: { p: Palette }) {
+  const v = lookVars({ ...DEFAULT_LOOK, accent: p.accent, base: p.base }).vars;
+  return (
+    <i className="pal-pv" aria-hidden="true" style={{ background: p.base ? fillCss(p.base) : "#f4f4f2", "--pc": v["--card"] ?? "#ffffff", "--pi": v["--ink"] ?? "#17191e", "--pa": p.accent ? fillCss(p.accent) : "#23395d" } as React.CSSProperties}>
+      <b />
+      <u />
+    </i>
+  );
+}
+
 export function LookPanel() {
   const { look, setLook, toast, haptic } = useUi();
   const cur = JSON.stringify([look.accent, look.base]);
+  // opens on the set the current colors are from
+  const [group, setGroup] = useState<PaletteGroup>(() => PALETTES.find((p) => samePalette(p, cur))?.group ?? "calm");
   const resolvedMode = look.base ? null : look.mode;
 
   return (
@@ -42,23 +63,29 @@ export function LookPanel() {
       </div>
       <div className="seg" role="group" aria-label="Тема">
         {([["light", "Светлая"], ["dark", "Тёмная"], ["system", "Авто"]] as const).map(([m, n]) => (
-          <button key={m} aria-pressed={resolvedMode === m} onClick={() => setLook((l) => ({ ...l, mode: m, base: null }))}>{n}</button>
+          <button key={m} aria-pressed={resolvedMode === m} onClick={() => setLook((l) => ({ ...l, mode: m, base: null, accent: PALETTES.some((p) => samePalette(p, cur)) ? null : l.accent }))}>{n}</button>
         ))}
       </div>
-      <div className="swatches">
-        {PALETTES.map((p) => (
-          <button
-            key={p.name}
-            className="sw"
-            title={p.name}
-            aria-label={p.name}
-            aria-pressed={JSON.stringify([p.accent, p.base]) === cur}
-            style={{ background: p.base ? fillCss(p.base) : "#f4f4f2" }}
-            onClick={() => { setLook((l) => ({ ...l, accent: clone(p.accent), base: clone(p.base) })); haptic(6); }}
-          >
-            <i style={{ background: p.accent ? fillCss(p.accent) : "#23395d" }} />
-          </button>
-        ))}
+      <div className="pals">
+        <div className="seg" style={{ "--n": PALETTE_GROUPS.length } as React.CSSProperties} role="group" aria-label="Набор цветов">
+          {PALETTE_GROUPS.map(([g, n]) => (
+            <button key={g} aria-pressed={group === g} onClick={() => setGroup(g)}>{n}</button>
+          ))}
+        </div>
+        <div className="pal-grid">
+          {PALETTES.filter((p) => p.group === group).map((p) => (
+            <button
+              key={p.name}
+              className="pal"
+              aria-label={fullName(p)}
+              aria-pressed={samePalette(p, cur)}
+              onClick={() => { setLook((l) => ({ ...l, accent: clone(p.accent), base: clone(p.base) })); haptic(6); }}
+            >
+              <PalettePreview p={p} />
+              <span>{p.name}</span>
+            </button>
+          ))}
+        </div>
       </div>
       <details className="more">
         <summary>Свои цвета и градиенты</summary>

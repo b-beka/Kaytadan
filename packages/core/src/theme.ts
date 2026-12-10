@@ -36,6 +36,24 @@ export function luminance(hex: string): number {
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
+/** WCAG contrast of two opaque colors, 1 to 21 */
+export function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+/** t = 0 gives a, t = 1 gives b */
+export function mixHex(a: string, b: string, t: number): string {
+  const x = hex2rgba(a), y = hex2rgba(b);
+  return rgb2hex({ r: x.r + (y.r - x.r) * t, g: x.g + (y.g - x.g) * t, b: x.b + (y.b - x.b) * t });
+}
+/** Moves a color toward `to` (white or ink) just far enough to be readable on all the given backgrounds. */
+export function readable(color: string, on: string[], min: number, to: string): string {
+  for (let t = 0; t < 1; t += 0.04) {
+    const c = mixHex(color, to, t);
+    if (on.every((b) => contrast(c, b) >= min)) return c;
+  }
+  return to;
+}
 export function rgb2hsv({ r, g, b }: { r: number; g: number; b: number }) {
   r /= 255; g /= 255; b /= 255;
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
@@ -96,16 +114,69 @@ export function colorAt(f: Fill, p: number): Rgba {
   return { ...st[st.length - 1].c };
 }
 
-export const PALETTES: { name: string; accent: Fill | null; base: Fill | null }[] = [
-  { name: "Чернила (по умолчанию)", accent: null, base: null },
-  { name: "Графит", accent: solid("#2b2d31"), base: solid("#f2f2f0") },
-  { name: "Лес", accent: solid("#2f5d50"), base: solid("#f3f5f2") },
-  { name: "Бордо", accent: solid("#7a2e3a"), base: solid("#f6f3f2") },
-  { name: "Морской", accent: solid("#1f4e79"), base: solid("#f3f5f8") },
-  { name: "Бумага", accent: solid("#3a3631"), base: solid("#f1efea") },
-  { name: "Ночь", accent: solid("#c9d2de"), base: solid("#111213") },
-  { name: "Туман · градиент", accent: solid("#2b3a4f"), base: gradient("linear", 180, [["#e9edf2", 0], ["#f6f6f4", 100]]) },
-  { name: "Сумерки · градиент", accent: solid("#d5dbe4"), base: gradient("radial", 0, [["#1d2026", 0], ["#0f1012", 100]]) },
+export type PaletteGroup = "calm" | "duo" | "black" | "white";
+export interface Palette { name: string; group: PaletteGroup; accent: Fill | null; base: Fill | null }
+export const PALETTE_GROUPS: [PaletteGroup, string][] = [["calm", "Спокойные"], ["duo", "Дуэты"], ["black", "Чёрный +"], ["white", "Белый +"]];
+
+const group = (g: PaletteGroup, list: [name: string, base: Fill | string | null, accent: string | null][]): Palette[] =>
+  list.map(([name, base, accent]) => ({ name, group: g, accent: accent ? solid(accent) : null, base: typeof base === "string" ? solid(base) : base }));
+const on = (base: string, list: [string, string][]) => list.map(([name, accent]): [string, string, string] => [name, base, accent]);
+
+export const PALETTES: Palette[] = [
+  ...group("calm", [
+    ["Чернила", null, null],
+    ["Графит", "#f2f2f0", "#2b2d31"],
+    ["Лес", "#f3f5f2", "#2f5d50"],
+    ["Бордо", "#f6f3f2", "#7a2e3a"],
+    ["Морской", "#f3f5f8", "#1f4e79"],
+    ["Бумага", "#f1efea", "#3a3631"],
+    ["Ночь", "#111213", "#c9d2de"],
+    ["Туман", gradient("linear", 180, [["#e9edf2", 0], ["#f6f6f4", 100]]), "#2b3a4f"],
+    ["Сумерки", gradient("radial", 0, [["#1d2026", 0], ["#0f1012", 100]]), "#d5dbe4"],
+  ]),
+  // two colors that carry the whole screen: the first is the background, the second the buttons
+  ...group("duo", [
+    ["Синий и лайм", "#1c2f9c", "#d3f04a"],
+    ["Голубой и белый", "#dcebf8", "#1d63ad"],
+    ["Зелёный и синий", "#dfeee4", "#1f4fa3"],
+    ["Синий и мята", "#10284a", "#86dcb6"],
+    ["Синий и оранжевый", "#14264d", "#ff9d5c"],
+    ["Изумруд и золото", "#0d3b32", "#e2bd6c"],
+    ["Бордо и розовый", "#4b1525", "#f4b6c3"],
+    ["Шоколад и голубой", "#33221b", "#a8cfec"],
+    ["Слива и персик", "#39203f", "#ffb892"],
+    ["Терракота и крем", "#f6eadd", "#a9432a"],
+    ["Олива и крем", "#eff0df", "#55662a"],
+    ["Розовый и вишня", "#fae6ea", "#9c1f43"],
+  ]),
+  ...group("black", on("#0d0d0e", [
+    ["и белый", "#f3f3f1"],
+    ["и бежевый", "#dcc6a6"],
+    ["и лайм", "#d3f04a"],
+    ["и жёлтый", "#f5cd47"],
+    ["и оранжевый", "#ff914d"],
+    ["и красный", "#f26a5e"],
+    ["и розовый", "#f3a4be"],
+    ["и сиреневый", "#bcaaf2"],
+    ["и синий", "#82aaff"],
+    ["и голубой", "#a3d6f7"],
+    ["и бирюзовый", "#66cfd0"],
+    ["и зелёный", "#6fd098"],
+  ])),
+  ...group("white", on("#fcfcfc", [
+    ["и чёрный", "#18181b"],
+    ["и синий", "#1f45d6"],
+    ["и голубой", "#1b76b8"],
+    ["и бирюзовый", "#0c7480"],
+    ["и зелёный", "#17764a"],
+    ["и оливковый", "#5c6a1c"],
+    ["и оранжевый", "#bd4f0c"],
+    ["и красный", "#c92f2b"],
+    ["и бордовый", "#7d1f35"],
+    ["и розовый", "#c0326e"],
+    ["и фиолетовый", "#6742bd"],
+    ["и коричневый", "#74492f"],
+  ])),
 ];
 
 export function isValidFill(f: unknown): f is Fill | null {
@@ -125,6 +196,10 @@ export function sanitizeLook(v: unknown): Look {
   };
 }
 
+/** the same values as in styles.css */
+const GRADES_LIGHT = { "--again": "#b4473c", "--hard": "#9a6b24", "--good": "#3b7352", "--easy": "#355f8c" };
+const GRADES_DARK = { "--again": "#d68a80", "--hard": "#cfa66a", "--good": "#8dbb9d", "--easy": "#93acd0" };
+
 /**
  * CSS custom properties that a look overrides, and the resolved light/dark mode.
  * `mode` is null when the system setting should decide.
@@ -135,35 +210,46 @@ export function lookVars(look: Look): { vars: Record<string, string>; mode: "lig
   if (look.base) {
     const b = averageHex(look.base);
     const dark = luminance(b) < 0.18;
+    const mix = (other: string, part: number) => mixHex(other, b, part / 100); // like color-mix(b part%, other)
     mode = dark ? "dark" : "light";
     vars["--bg"] = b;
     vars["--bg-fill"] = look.base.kind === "solid" ? b : `${fillCss(look.base)}, ${b}`;
-    if (dark) {
-      vars["--surface"] = `color-mix(in srgb, ${b} 94%, white)`;
-      vars["--card"] = `color-mix(in srgb, ${b} 88%, white)`;
-      vars["--ink"] = `color-mix(in srgb, ${b} 8%, #f2f4f8)`;
-      vars["--muted"] = `color-mix(in srgb, ${b} 38%, #f2f4f8)`;
-      vars["--line"] = `color-mix(in srgb, ${b} 80%, white)`;
-    } else {
-      vars["--surface"] = `color-mix(in srgb, ${b} 55%, white)`;
-      vars["--card"] = `color-mix(in srgb, ${b} 15%, white)`;
-      vars["--ink"] = `color-mix(in srgb, ${b} 10%, #12161f)`;
-      vars["--muted"] = `color-mix(in srgb, ${b} 40%, #12161f)`;
-      vars["--line"] = `color-mix(in srgb, ${b} 82%, #12161f)`;
-    }
+    const light = "#f2f4f8", deep = "#12161f", far = dark ? "#ffffff" : "#0b0d12";
+    const card = dark ? mix("#ffffff", 88) : mix("#ffffff", 15);
+    const under = [b, card];
+    vars["--surface"] = dark ? mix("#ffffff", 94) : mix("#ffffff", 55);
+    vars["--card"] = card;
+    vars["--ink"] = readable(dark ? mix(light, 8) : mix(deep, 10), under, 7, far);
+    vars["--muted"] = readable(dark ? mix(light, 38) : mix(deep, 40), under, 4.5, far);
+    vars["--faint"] = readable(dark ? mix(light, 58) : mix(deep, 60), under, 3, far);
+    vars["--line"] = dark ? mix("#ffffff", 80) : mix(deep, 82);
+    // the grade colors keep their hue but must be readable on a colored card too
+    for (const [name, hex] of Object.entries(dark ? GRADES_DARK : GRADES_LIGHT)) vars[name] = readable(hex, [card], 4.5, far);
   }
+  // the accent as text and icons: darker or lighter than on a button when the background needs it
+  if (look.accent) {
+    const raw = averageHex(look.accent);
+    vars["--accent-ink"] = vars["--card"]
+      ? readable(raw, [vars["--bg"], vars["--surface"], vars["--card"], mixHex(vars["--bg"], raw, 0.16)], 4.5, mode === "dark" ? "#ffffff" : "#0b0d12")
+      : `color-mix(in srgb, ${raw} 45%, var(--ink))`;
+  } else if (look.base) vars["--accent-ink"] = "var(--ink)";
   if (look.accent) {
     const a = rgbaCss({ ...look.accent.stops[0].c, a: 1 });
     vars["--accent"] = a;
     vars["--accent-fill"] = fillCss(look.accent);
     vars["--accent-soft"] = `color-mix(in srgb, ${a} 16%, var(--bg))`;
-    vars["--on-accent"] = luminance(averageHex(look.accent)) > 0.42 ? "#12161f" : "#ffffff";
+    const avg = averageHex(look.accent);
+    vars["--on-accent"] = contrast("#ffffff", avg) >= 4.5 || contrast("#ffffff", avg) >= contrast("#12161f", avg) ? "#ffffff" : "#12161f";
   }
-  if (look.accent || look.base) vars["--rule"] = "color-mix(in srgb, var(--accent) 14%, var(--card))";
+  if (look.accent || look.base) {
+    vars["--rule"] = "color-mix(in srgb, var(--accent) 14%, var(--card))";
+    vars["--margin"] = "color-mix(in srgb, var(--accent) 45%, var(--card))";
+  }
   return { vars, mode };
 }
 
 export const LOOK_VAR_NAMES = [
-  "--bg", "--bg-fill", "--surface", "--card", "--ink", "--muted", "--line", "--rule",
-  "--accent", "--accent-fill", "--accent-soft", "--on-accent",
+  "--bg", "--bg-fill", "--surface", "--card", "--ink", "--muted", "--faint", "--line", "--rule", "--margin",
+  "--again", "--hard", "--good", "--easy",
+  "--accent", "--accent-ink", "--accent-fill", "--accent-soft", "--on-accent",
 ];

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildQueue, formatInterval, newSrs, preview, schedule } from "./srs.ts";
 import { defaultRoles, dropHeader, parseLines, rowsToWords } from "./parse.ts";
-import { averageHex, gradient, hex2rgba, hsv2rgb, lookVars, rgb2hex, rgb2hsv, sanitizeLook, solid } from "./theme.ts";
+import { PALETTES, averageHex, contrast, gradient, hex2rgba, hsv2rgb, isValidFill, lookVars, rgb2hex, rgb2hsv, sanitizeLook, solid } from "./theme.ts";
 import { editCard, makeCard } from "./cards.ts";
 import type { Card } from "./types.ts";
 
@@ -128,11 +128,33 @@ describe("cards", () => {
 });
 
 describe("palettes", () => {
-  it("every preset is valid and stays readable", async () => {
-    const { PALETTES, isValidFill, lookVars } = await import("./theme");
+  it("every preset stays readable: text, grades and buttons", () => {
     for (const p of PALETTES) {
-      expect(isValidFill(p.accent) && isValidFill(p.base)).toBe(true);
-      lookVars({ style: "cards", mode: "system", accent: p.accent, base: p.base });
+      const at = `${p.group}: ${p.name}`;
+      expect(isValidFill(p.accent) && isValidFill(p.base), at).toBe(true);
+      const { vars: v } = lookVars({ style: "cards", mode: "system", accent: p.accent, base: p.base });
+      if (!p.base || !p.accent) continue;
+      for (const bg of [v["--bg"], v["--card"], v["--surface"]]) {
+        expect(contrast(v["--ink"], bg), at + " ink").toBeGreaterThanOrEqual(7);
+        expect(contrast(v["--muted"], bg), at + " muted").toBeGreaterThanOrEqual(4.4);
+      }
+      for (const g of ["--again", "--hard", "--good", "--easy"]) expect(contrast(v[g], v["--card"]), at + g).toBeGreaterThanOrEqual(4.5);
+      for (const bg of [v["--bg"], v["--card"], v["--surface"]]) expect(contrast(v["--accent-ink"], bg), at + " icons").toBeGreaterThanOrEqual(4.5);
+      const accent = averageHex(p.accent);
+      expect(contrast(v["--on-accent"], accent), at + " button text").toBeGreaterThanOrEqual(4.5);
+      expect(contrast(accent, v["--card"]), at + " button on card").toBeGreaterThanOrEqual(3);
+    }
+  });
+  it("names are unique inside a group", () => {
+    const keys = PALETTES.map((p) => p.group + p.name);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+  it("a custom mid-tone background still gets readable text", () => {
+    for (const bg of ["#7f7f7f", "#3fa60f", "#e0483a", "#2b6bff", "#22d0be"]) {
+      const { vars: v } = lookVars({ style: "cards", mode: "system", accent: solid("#22b880"), base: solid(bg) });
+      expect(contrast(v["--muted"], v["--card"]), bg).toBeGreaterThanOrEqual(4);
+      // the tab bar: idle icons are muted, the open tab is accent-ink
+      for (const c of ["--muted", "--accent-ink"]) expect(contrast(v[c], v["--surface"]), bg + c).toBeGreaterThanOrEqual(4);
     }
   });
 });
