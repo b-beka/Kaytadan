@@ -119,6 +119,13 @@ function StudySettings() {
             {NATIVE.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
           </select>
         </div>
+        <div className="set-row">
+          <span><b>Язык курсов</b><small>Вопросы, ответы и объяснения в курсах по билетам</small></span>
+          <select value={prefs.courseLang} onChange={(e) => set({ courseLang: e.target.value as "en" | "ru" })} aria-label="Язык курсов">
+            <option value="en">English</option>
+            <option value="ru">Русский</option>
+          </select>
+        </div>
         <ReminderRow />
         <div className="set-row">
           <span><b>Вибрация при свайпе</b><small>На телефонах с Android</small></span>

@@ -7,6 +7,7 @@ import { Study } from "./screens/Study";
 import { Today } from "./screens/Today";
 import { Topics } from "./screens/Topics";
 import { Topic } from "./screens/Topic";
+import { Course } from "./screens/Course";
 import { Weak } from "./screens/Weak";
 import { DocPage } from "./screens/DocPage";
 import { Together, TOGETHER_KEY } from "./screens/Together";
@@ -30,7 +31,7 @@ import { IconCards, IconDecks, IconPeople, IconPlus, IconUser } from "./componen
 
 type Tab = "today" | "topics" | "together" | "me";
 /** What is on the screen: a section, and inside it maybe a topic, its material (at a paragraph) or weak spots, a study session or a settings page. */
-interface View { tab: Tab; topic?: string; doc?: string; at?: { part: number; par: number }; weak?: true; study?: string; page?: MePage }
+interface View { tab: Tab; topic?: string; doc?: string; at?: { part: number; par: number }; weak?: true; study?: string; page?: MePage; course?: true; ticket?: number }
 /** Old names still come from installed shortcuts and reminders. */
 const TAB_OF: Record<string, Tab> = { study: "today", decks: "topics", stats: "together", today: "today", topics: "topics", together: "together", me: "me" };
 
@@ -61,7 +62,7 @@ export function App() {
   const openPage = (v: View) => show(v, "push");
   const back = () => {
     if (history.state?.depth > 0) history.back();
-    else show((view.study || view.doc || view.weak) && view.topic ? { tab: "topics", topic: view.topic } : { tab: view.tab }, "replace");
+    else show((view.study || view.doc || view.weak || view.course) && view.topic ? { tab: "topics", topic: view.topic } : { tab: view.tab }, "replace");
   };
   useEffect(() => {
     const on = (e: PopStateEvent) => {
@@ -223,7 +224,7 @@ export function App() {
 
   return (
     <div className="shell">
-      <main className="screen" key={`${tab}:${view.topic ?? ""}:${view.doc ?? ""}:${view.weak ? "weak" : ""}:${view.study ? "study" : ""}:${view.page ?? ""}`}>
+      <main className="screen" key={`${tab}:${view.topic ?? ""}:${view.doc ?? ""}:${view.weak ? "weak" : ""}:${view.study ? "study" : ""}:${view.page ?? ""}:${view.course ? "course" : ""}`}>
         {view.study ? (
           allDecks && (
             <Study
@@ -256,6 +257,14 @@ export function App() {
               onMake={(doc, part, kind) => setAdd({ topicId: doc.deckId, from: { doc, part, kind } })}
               onLogin={login}
             />
+          ) : view.topic && view.course ? (
+            <Course
+              deckId={view.topic}
+              ticket={view.ticket}
+              onTicket={(ticket, how) => show({ tab: "topics", topic: view.topic, course: true, ticket }, how)}
+              onBack={back}
+              onStudy={() => study(view.topic!)}
+            />
           ) : view.topic && view.weak ? (
             <Weak
               deckId={view.topic}
@@ -277,6 +286,7 @@ export function App() {
               onOpenDoc={(id) => openDoc(view.topic!, id)}
               onExam={setExamDeck}
               onWeak={() => openPage({ tab: "topics", topic: view.topic, weak: true })}
+              onCourse={() => openPage({ tab: "topics", topic: view.topic, course: true })}
             />
           ) : (
             <Topics

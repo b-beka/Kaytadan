@@ -720,3 +720,23 @@ tr:last-child td { border-bottom: 0; }
 .exam-in.soon { color: var(--ink); font-weight: 600; }
 .weak-n { font-size: 12.5px; white-space: nowrap; }
 .weak-go { width: 100%; margin-top: 10px; }
+
+/* course lessons */
+.lang-seg { width: 92px; flex: none; }
+.lang-seg button { min-height: 30px; font-size: 12.5px; }
+.ticket-done { color: var(--good); font-weight: 400; font-size: 13px; }
+.lesson { display: grid; gap: 14px; padding-bottom: 24px; }
+.lesson-sec { display: grid; gap: 10px; padding: 16px; border-radius: var(--r-md); background: var(--card); border: 1px solid var(--line); }
+.lesson-q { margin: 0; font: 500 16px/1.45 var(--f-body); }
+.lesson-text { white-space: pre-wrap; font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.lesson-block { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.lesson-answer { display: grid; gap: 4px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface); }
+.lesson-answer b { font-weight: 600; font-size: 14.5px; white-space: pre-wrap; }
+.practice-field { display: grid; grid-template-columns: minmax(0, 1fr) 120px; align-items: center; gap: 4px 10px; font-size: 14px; }
+.practice-field input { min-height: 42px; padding: 8px 10px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); font-size: 16px; outline: none; }
+.practice-field input:focus { border-color: var(--ink); }
+.practice-field em { grid-column: 2; font-style: normal; font-size: 12.5px; }
+.practice-field.right input { border-color: var(--good); } .practice-field.right em { color: var(--good); }
+.practice-field.wrong input { border-color: var(--again); } .practice-field.wrong em { color: var(--again); }
+.lesson-text.solution { padding: 12px; border-radius: var(--r-sm); background: var(--surface); }
+.lesson-end { display: grid; gap: 8px; }

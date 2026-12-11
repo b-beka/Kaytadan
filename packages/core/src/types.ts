@@ -1,4 +1,5 @@
 import type { Summary } from "./docs.ts";
+import type { CourseLang, Lesson } from "./lesson.ts";
 
 export type CardState = "new" | "learn" | "rev";
 /** 0 = Снова, 1 = Трудно, 2 = Хорошо, 3 = Легко */
@@ -112,6 +113,8 @@ export interface Card extends SrsFields {
   createdAt: number;
   updatedAt: number;
   deleted?: boolean;
+  /** a lesson of a course (exam tickets): explanation, worked example, a task to practise on; never edited */
+  lesson?: Lesson;
   /** when each part of the card last changed — lets two devices edit different parts without conflict */
   ft?: Partial<Record<CardGroup, number>>;
 }
@@ -156,6 +159,8 @@ export interface Prefs {
   sessionSize: number;
   /** study cards in a mixed order */
   shuffle: boolean;
+  /** language of course cards and lessons */
+  courseLang: CourseLang;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -170,4 +175,5 @@ export const DEFAULT_PREFS: Prefs = {
   meaningCheck: true,
   sessionSize: 0,
   shuffle: false,
+  courseLang: "en",
 };

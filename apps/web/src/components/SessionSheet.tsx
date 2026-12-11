@@ -3,11 +3,12 @@ import { setPrefs } from "../lib/db";
 import { useUi } from "../lib/ui";
 import { Sheet } from "./Sheet";
 import { Switch } from "./Switch";
+import { LangToggle } from "./LangToggle";
 
 const NAME: Record<number, string> = { 0: "План", [-1]: "Все" };
 
 /** Settings of the study screen: how many cards at a time, in which order, which side first. */
-export function SessionSheet({ open, onClose, onHelp }: { open: boolean; onClose: () => void; onHelp: () => void }) {
+export function SessionSheet({ open, course, onClose, onHelp }: { open: boolean; /** the cards have a Russian version */ course?: boolean; onClose: () => void; onHelp: () => void }) {
   const { prefs, haptic } = useUi();
   const set = (patch: Partial<Prefs>) => {
     setPrefs(patch);
@@ -32,6 +33,12 @@ export function SessionSheet({ open, onClose, onHelp }: { open: boolean; onClose
         </small>
       </div>
       <div className="set">
+        {course && (
+          <div className="set-row">
+            <span><b>Язык карточек</b><small>Вопросы и ответы курса на английском или на русском</small></span>
+            <LangToggle />
+          </div>
+        )}
         <div className="set-row">
           <span><b>Перемешивать</b><small>Карточки идут вразброс, а не по порядку</small></span>
           <Switch on={prefs.shuffle} label="Перемешивать" onChange={(v) => set({ shuffle: v })} />

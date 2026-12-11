@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { normalizeAnswer, pickDistractors, shuffle, wrongList, type Deck } from "@kaytadan/core";
+import { inLang, normalizeAnswer, pickDistractors, shuffle, wrongList, type Deck } from "@kaytadan/core";
 import { api, ApiError } from "../lib/api";
 import { useAccount } from "../lib/account";
 import { langCode } from "../lib/enrich";
@@ -48,7 +48,8 @@ export function TestForm({ decks = [], defaultDeckId, given, onLogin, onResult }
     () => (deckId && !given ? db.cards.where("deckId").equals(deckId).filter((c) => !c.deleted && !!c.translation?.trim()).toArray() : []),
     [deckId, !given],
   );
-  const cards: TestCard[] = given ? given.filter((c) => !!c.translation?.trim()) : (stored ?? []);
+  // course cards come in the chosen language
+  const cards: TestCard[] = (given ? given.filter((c) => !!c.translation?.trim()) : (stored ?? [])).map((c) => inLang(c, prefs.courseLang));
   const answers = new Set(cards.map((c) => normalizeAnswer(c.translation!))).size;
   // cards from an imported test bring their own wrong options
   const own = cards.filter((c) => wrongList(c.wrong).length > 0).length;

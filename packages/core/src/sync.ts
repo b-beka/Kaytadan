@@ -1,5 +1,6 @@
 import { CONTENT_FIELDS, OPTIONAL_FIELDS, SOURCED_FIELDS, type Card, type CardGroup, type CardState, type Deck, type Doc, type DocPart, type FieldSource, type OptionalField, type Review, type SourcedField } from "./types.ts";
 import { isSummary } from "./docs.ts";
+import { isLesson } from "./lesson.ts";
 
 // Sync model: every record is replicated as a whole JSON object. Merging is deterministic —
 // merge(a, b) and merge(b, a) give the same result — so all devices and the server converge.
@@ -82,6 +83,8 @@ export function mergeCard(a: Card, b: Card): Card {
   const deckId = newer(cardTime(a, "deck"), a.deckId, cardTime(b, "deck"), b.deckId);
   const deleted = newer(cardTime(a, "del"), !!a.deleted, cardTime(b, "del"), !!b.deleted);
   Object.assign(out, srs, {
+    // a lesson is never edited: whichever side has it
+    ...((a.lesson ?? b.lesson) ? { lesson: a.lesson ?? b.lesson } : {}),
     deckId,
     deleted: deleted || undefined,
     createdAt: Math.min(a.createdAt, b.createdAt),
@@ -131,7 +134,7 @@ export function isValidRecord(kind: SyncKind, id: string, d: unknown): d is Sync
     case "card":
       return isStr(r.word, 500) && isStr(r.deckId, 64) && STATES.includes(r.state as CardState) &&
         [r.due, r.interval, r.ease, r.reps, r.lapses, r.step, r.createdAt, r.updatedAt].every(isNum) &&
-        Array.isArray(r.locked) && Array.isArray(r.missing) && typeof r.fieldSource === "object";
+        Array.isArray(r.locked) && Array.isArray(r.missing) && typeof r.fieldSource === "object" && (r.lesson === undefined || isLesson(r.lesson));
     case "review":
       return isStr(r.cardId, 64) && isStr(r.deckId, 64) && [0, 1, 2, 3].includes(r.grade as number) &&
         isNum(r.at) && isNum(r.interval) && isNum(r.ease) && STATES.includes(r.state as CardState);

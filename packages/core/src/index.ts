@@ -18,4 +18,5 @@ export * from "./usage.ts";
 export * from "./docs.ts";
 export * from "./exam.ts";
 export * from "./session.ts";
+export * from "./lesson.ts";
 export * from "./weak.ts";

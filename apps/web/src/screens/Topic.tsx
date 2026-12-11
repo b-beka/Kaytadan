@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { daysLeft, type Card, type Deck } from "@kaytadan/core";
+import { daysLeft, inLang, tickets, type Card, type Deck } from "@kaytadan/core";
 import { db, updateDeck } from "../lib/db";
 import { useDocs } from "../lib/docs";
 import { usePlan } from "../lib/plan";
 import { useWeak } from "../lib/weak";
-import { plural } from "../lib/ui";
+import { plural, useUi } from "../lib/ui";
 import { IconMore, IconPlus, IconSearch } from "../components/Icons";
 import { examDate, examIn } from "../components/ExamSheet";
 import { SubHead } from "../components/SubHead";
@@ -26,10 +26,12 @@ interface Props {
   onOpenDoc: (id: string) => void;
   onExam: (deck: Deck) => void;
   onWeak: () => void;
+  onCourse: () => void;
 }
 
 /** One topic: what is due, ways to study it, and every card in it. */
-export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEditTopic, onEditCard, onOpenDoc, onExam, onWeak }: Props) {
+export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEditTopic, onEditCard, onOpenDoc, onExam, onWeak, onCourse }: Props) {
+  const { prefs } = useUi();
   const plan = usePlan();
   const cards = useLiveQuery(() => db.cards.where("deckId").equals(deckId).filter((c) => !c.deleted).sortBy("createdAt"), [deckId]);
   const docs = useDocs(deckId);
@@ -52,6 +54,8 @@ export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEd
   const find = q.trim().toLowerCase();
   const found = find ? cards.filter((c) => `${c.word}\n${c.translation ?? ""}`.toLowerCase().includes(find)) : cards;
   const known = load.total ? Math.round((load.known / load.total) * 100) : 0;
+  const course = tickets(cards);
+  const coursePassed = course.filter((t) => t.cards.every((c) => c.state !== "new")).length;
   const testable = cards.filter((c) => c.translation?.trim()).length >= 2;
 
   const addBtn = <button className="link-btn add" onClick={onAdd}><IconPlus width={14} height={14} />Добавить</button>;
@@ -104,8 +108,14 @@ export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEd
 
       {cards.length > 0 ? (
         <>
+          {!deck.archived && course.length > 0 && (
+            <button className="btn primary topic-go" onClick={onCourse}>
+              Курс по билетам
+              <small className="num">пройдено {coursePassed} из {course.length} · объяснения, разборы, задачи</small>
+            </button>
+          )}
           {!deck.archived && (
-            <button className="btn primary topic-go" onClick={onStudy}>
+            <button className={`btn ${course.length ? "" : "primary"} topic-go`} onClick={onStudy}>
               {load.due ? "Учить" : "Открыть карточки"}
               <small className="num">{load.due ? loadText(load) : "на сегодня всё сделано"}</small>
             </button>
@@ -152,8 +162,8 @@ export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEd
               <button className="item card-row" key={c.id} onClick={() => onEditCard(c)}>
                 <i className={`dot ${c.state}`} title={STATE[c.state]} />
                 <span>
-                  <b>{c.word}</b>
-                  <small>{c.translation || "без ответа"}</small>
+                  <b>{inLang(c, prefs.courseLang).word}</b>
+                  <small>{inLang(c, prefs.courseLang).translation || "без ответа"}</small>
                 </span>
                 <span className="sr-only">{STATE[c.state]}</span>
               </button>

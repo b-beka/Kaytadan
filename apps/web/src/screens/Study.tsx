@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { cardSentences, formatInterval, mixedQueue, pickSession, preview, shuffleQueue, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
+import { cardSentences, formatInterval, inLang, mixedQueue, pickSession, preview, shuffleQueue, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
 import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
 import { decksInScope, grouped, groupScope, scopeGroup } from "../lib/groups";
 import { isLong, playWord, plural, useUi } from "../lib/ui";
@@ -128,8 +128,12 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
   useUsage(queue, inScope);
   if (gone) return null;
   const current = queue[0];
+  // a course card is shown in the chosen language; answers still go to the card itself
+  const shown = current && inLang(current, prefs.courseLang);
+  const course = !!cards?.some((c) => c.lesson && !c.deleted);
   const deck = inScope.find((d) => d.id === current?.deckId) ?? inScope[0];
-  const lang = deck.lang ?? prefs.speechLang;
+  // a course card in Russian is read with a Russian voice
+  const lang = shown !== current ? "ru-RU" : (deck.lang ?? prefs.speechLang);
   const counts = { new: 0, learn: 0, rev: 0 };
   queue.forEach((c) => counts[c.state]++);
   // in a session of a chosen size only its own cards count
@@ -223,7 +227,7 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
       {current && typing ? (
         <TypeCard
           key={current.id + ":" + current.reps}
-          card={current}
+          card={shown!}
           lang={lang}
           reverse={prefs.reverse}
           subject={subject}
@@ -235,7 +239,7 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
       ) : current ? (
         <StudyCard
           key={current.id + ":" + current.reps}
-          card={current}
+          card={shown!}
           ghosts={Math.min(2, queue.length - 1)}
           lang={lang}
           reverse={prefs.reverse}
@@ -254,7 +258,7 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
       ) : (
         <div className="deckarea" />
       )}
-      <SessionSheet open={settings} onClose={() => setSettings(false)} onHelp={() => { setSettings(false); setHint(true); }} />
+      <SessionSheet course={course} open={settings} onClose={() => setSettings(false)} onHelp={() => { setSettings(false); setHint(true); }} />
       <Sheet open={hint} title="Как учиться" onClose={closeHint}>
         <ol className="intro">
           <li><b>Нажмите на карточку</b>, чтобы увидеть перевод или ответ. Нажмите ещё раз, чтобы вернуться.</li>
