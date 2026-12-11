@@ -23,6 +23,8 @@ export interface Deck {
   source?: { room: string; deck: string; rev: number };
   /** day of the exam, "2026-12-20": the topic is studied so that it is ready by then */
   exam?: string;
+  /** folder the topic is shown in, e.g. "Английский"; topics with the same name are together */
+  group?: string;
   createdAt: number;
   updatedAt: number;
   archived?: boolean;

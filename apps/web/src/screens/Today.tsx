@@ -2,7 +2,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { addDays, sessionMinutes, startOfDay, streaks, type DayLoad, type PracticeItem } from "@kaytadan/core";
 import { examIn } from "../components/ExamSheet";
 import { db } from "../lib/db";
-import { usePlan } from "../lib/plan";
+import { grouped, groupScope } from "../lib/groups";
+import { sumLoad, usePlan } from "../lib/plan";
 import { practiceItems, useWeak } from "../lib/weak";
 import { plural } from "../lib/ui";
 
@@ -100,17 +101,21 @@ export function Today({ onStudy, onTopic, onAdd, onTopics, onTest, onPractice, o
         <>
           <div className="label group-title">Экзамены</div>
           <div className="list">
-            {exams.map(({ deck, load, exam }) => (
-              <button className="item plan-row" key={deck.id} onClick={() => onTopic(deck.id)}>
-                <span>
-                  <b>{deck.name}</b>
-                  <small className="num">
-                    {exam!.fresh ? `Осталось ${exam!.fresh} ${plural(exam!.fresh, "новая", "новые", "новых")} из ${load.total}` : "Все карточки начаты, осталось повторять"}
-                  </small>
-                </span>
-                <span className={`exam-in num ${exam!.left <= 3 ? "soon" : ""}`}>{examIn(exam!.left)}</span>
-              </button>
-            ))}
+            {grouped(exams, (t) => `${t.exam!.left}:${t.deck.group}`).map(({ name, items }) => {
+              const { deck, exam } = items[0];
+              const fresh = items.reduce((n, t) => n + t.exam!.fresh, 0);
+              return (
+                <button className="item plan-row" key={deck.id} onClick={() => (name ? onStudy(groupScope(name)) : onTopic(deck.id))}>
+                  <span>
+                    <b>{name ?? deck.name}</b>
+                    <small className="num">
+                      {fresh ? `Осталось ${fresh} ${plural(fresh, "новая", "новые", "новых")} из ${sumLoad(items).total}` : "Все карточки начаты, осталось повторять"}
+                    </small>
+                  </span>
+                  <span className={`exam-in num ${exam!.left <= 3 ? "soon" : ""}`}>{examIn(exam!.left)}</span>
+                </button>
+              );
+            })}
           </div>
         </>
       )}
@@ -119,11 +124,11 @@ export function Today({ onStudy, onTopic, onAdd, onTopics, onTest, onPractice, o
         <>
           <div className="label group-title">План по темам</div>
           <div className="list">
-            {work.map(({ deck, load }) => (
-              <button className="item plan-row" key={deck.id} onClick={() => onStudy(deck.id)}>
+            {grouped(work).map(({ name, items }) => (
+              <button className="item plan-row" key={items[0].deck.id} onClick={() => onStudy(name ? groupScope(name) : items[0].deck.id)}>
                 <span>
-                  <b>{deck.name}</b>
-                  <small className="num">{loadText(load)}</small>
+                  <b>{name ?? items[0].deck.name}</b>
+                  <small className="num">{loadText(sumLoad(items))}</small>
                 </span>
                 <span className="chev" aria-hidden="true" />
               </button>

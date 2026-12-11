@@ -25,6 +25,13 @@ export interface Plan {
 
 const EMPTY: DayLoad = { total: 0, fresh: 0, learn: 0, rev: 0, due: 0, known: 0 };
 
+/** Today's work of several topics together. */
+export function sumLoad(topics: { load: DayLoad }[]): DayLoad {
+  const sum = { ...EMPTY };
+  for (const t of topics) for (const k of Object.keys(sum) as (keyof DayLoad)[]) sum[k] += t.load[k];
+  return sum;
+}
+
 /** What is planned for today in every topic; undefined while the data is loading. */
 export function usePlan(): Plan | undefined {
   const { prefs } = useUi();
@@ -51,10 +58,5 @@ export function usePlan(): Plan | undefined {
       const exam = examPlan(list, now, deck.exam, prefs.dailyNew, done);
       return { deck, exam, load: dayLoad(list, now, prefs.dailyNew, done, exam) };
     });
-  const sum = { ...EMPTY };
-  for (const t of topics) {
-    if (t.deck.archived) continue;
-    for (const k of Object.keys(sum) as (keyof DayLoad)[]) sum[k] += t.load[k];
-  }
-  return { topics, sum, today };
+  return { topics, sum: sumLoad(topics.filter((t) => !t.deck.archived)), today };
 }

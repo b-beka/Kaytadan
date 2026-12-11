@@ -15,6 +15,8 @@ import { WordSheet } from "./components/WordSheet";
 import { AddSheet, type MoreFrom } from "./components/AddSheet";
 import { DeckSheet } from "./components/DeckSheet";
 import { ExamSheet } from "./components/ExamSheet";
+import { GroupSheet } from "./components/GroupSheet";
+import { scopeDeck } from "./lib/groups";
 import { SourceSheet } from "./components/Source";
 import { AuthSheet, type AuthRequest } from "./components/AuthSheet";
 import { EnrichSheet } from "./components/EnrichSheet";
@@ -86,6 +88,7 @@ export function App() {
   const [add, setAdd] = useState<{ topicId?: string; text?: string; from?: MoreFrom } | null>(null);
   const [source, setSource] = useState<Card | null>(null);
   const [deckSheet, setDeckSheet] = useState<{ deck?: Deck } | null>(null);
+  const [groupSheet, setGroupSheet] = useState<{ name?: string } | null>(null);
   const [examDeck, setExamDeck] = useState<Deck | null>(null);
   const [auth, setAuth] = useState<AuthRequest | null>(null);
   const [enrichOpen, setEnrichOpen] = useState(false);
@@ -193,7 +196,7 @@ export function App() {
     openPage({ tab: "topics", topic: id });
   };
   const study = (scope: string) => {
-    if (scope !== "all") pickDeck(scope);
+    if (scopeDeck(scope)) pickDeck(scope);
     openPage({ ...view, study: scope });
   };
   /** new cards were saved: show the topic they are in */
@@ -226,10 +229,10 @@ export function App() {
             <Study
               scope={view.study}
               decks={decks}
-              onScope={(scope) => { if (scope !== "all") pickDeck(scope); show({ ...view, study: scope }, "replace"); }}
+              onScope={(scope) => { if (scopeDeck(scope)) pickDeck(scope); show({ ...view, study: scope }, "replace"); }}
               onBack={back}
               onEdit={(card) => setWordSheet({ card })}
-              onAdd={() => setAdd({ topicId: view.study === "all" ? undefined : view.study })}
+              onAdd={() => setAdd({ topicId: view.study && scopeDeck(view.study) })}
               onPractice={(mode) => setPractice({ mode: mode ?? null })}
               onSource={setSource}
             />
@@ -278,7 +281,9 @@ export function App() {
           ) : (
             <Topics
               onOpen={(d) => openTopic(d.id)}
+              onStudy={study}
               onNewDeck={() => setDeckSheet({})}
+              onGroup={(name) => setGroupSheet({ name })}
               onEditDeck={(deck) => setDeckSheet({ deck })}
               onAdd={() => setAdd({})}
               onEnrich={() => setEnrichOpen(true)}
@@ -319,6 +324,7 @@ export function App() {
       <PracticeSheet open={!!practice} decks={decks} defaultDeckId={current?.id} startMode={practice?.mode} startItems={practice?.items} onClose={() => setPractice(null)} onTest={() => { setPractice(null); setTestOpen(true); }} />
       <TestSheet open={testOpen} decks={decks} defaultDeckId={current?.id} onClose={() => setTestOpen(false)} onLogin={() => { setTestOpen(false); login(); }} />
       <DeckSheet open={!!deckSheet} deck={deckSheet?.deck} onClose={() => setDeckSheet(null)} onCreated={openTopic} />
+      <GroupSheet open={!!groupSheet} name={groupSheet?.name} decks={decks} onClose={() => setGroupSheet(null)} />
       <ExamSheet deck={examDeck ?? undefined} onClose={() => setExamDeck(null)} />
     </div>
   );

@@ -88,6 +88,7 @@ button { cursor: pointer; }
 .deck-pick svg { flex: none; width: 14px; height: 14px; color: var(--muted); }
 .deck-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .deck-pick:has(select:focus-visible) { box-shadow: 0 0 0 2px var(--ink); }
+.study-top .t .num { white-space: nowrap; }
 .study-top .t span { font-size: 12.5px; color: var(--muted); }
 .counts { display: flex; justify-content: center; gap: 16px; font-size: 12.5px; color: var(--muted); }
 .count { display: inline-flex; align-items: center; gap: 6px; }
@@ -111,7 +112,7 @@ button { cursor: pointer; }
 .face {
   position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
   border-radius: var(--r-lg); background: var(--card); box-shadow: var(--shadow); border: 1px solid var(--line);
-  display: grid; grid-template-rows: auto 1fr auto; padding: 16px 18px; overflow: hidden; transition: border-color .12s;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; padding: 16px 18px; overflow: hidden; transition: border-color .12s;
 }
 .face.back { transform: rotateY(180deg); }
 :root[data-style="cards"] .face, :root:not([data-style]) .face {
@@ -220,6 +221,14 @@ button { cursor: pointer; }
 .sugg-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
 .sugg-acts .btn { min-height: 38px; }
 .hint-line { font-size: 12px; color: var(--faint); text-align: center; margin-top: 12px; }
+/* a folder of topics: the row opens the list under it */
+.folder .fold { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--surface); color: var(--muted); }
+.folder .fold svg { width: 16px; height: 16px; transform: rotate(-90deg); transition: transform .2s ease-out; }
+.folder[aria-expanded="true"] .fold svg { transform: none; }
+.folder + .row-wrap, .folder + .folder-go, .folder-go + .row-wrap, .row-wrap + .folder, .folder + .folder { border-top: 1px solid var(--line); }
+.row-wrap.sub .row { padding-left: 26px; }
+.row-wrap.sub .row b { white-space: normal; line-height: 1.3; }
+.folder-go { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 12px 18px 12px 26px; border: 0; background: var(--surface); color: var(--ink); font: 500 14px var(--f-body); text-align: left; }
 .section-toggle { margin-top: 20px; margin-bottom: 8px; border: 0; background: none; color: var(--muted); font: 500 13px var(--f-body); padding: 6px 2px; }
 
 /* ===== Today, topic page, settings menu ===== */

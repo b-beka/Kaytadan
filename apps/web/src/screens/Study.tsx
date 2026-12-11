@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { cardSentences, formatInterval, mixedQueue, preview, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
 import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
+import { decksInScope, grouped, groupScope, scopeGroup } from "../lib/groups";
 import { isLong, playWord, plural, useUi } from "../lib/ui";
 import { IconBack, IconChevronDown, IconEdit, IconHelp, IconSpeak, IconUndo } from "../components/Icons";
 import { Sheet } from "../components/Sheet";
@@ -77,7 +78,8 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
     }
   };
   const all = scope === "all";
-  const inScope = all ? decks : decks.filter((d) => d.id === scope);
+  const group = scopeGroup(scope);
+  const inScope = decksInScope(scope, decks);
   const scopeKey = inScope.map((d) => d.id).join(",");
   const dayStart = startOfDay(now);
 
@@ -124,7 +126,7 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
   const subject = deck.kind === "subject";
   const labels = subject ? SUBJECT_LABEL : STATE_LABEL;
   // in a mixed session the card says which topic it is from
-  const stateLabel = current ? (all && decks.length > 1 ? `${labels[current.state]} · ${deck.name}` : labels[current.state]) : "";
+  const stateLabel = current ? (inScope.length > 1 ? `${labels[current.state]} · ${deck.name}` : labels[current.state]) : "";
   // a card without an answer cannot be checked: it is shown as a normal flash card
   const typing = mode === "type" && !!current && !!typePair(current, prefs.reverse).expect;
 
@@ -162,16 +164,23 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
         <div className="t">
           {/* the visible name is cut with "…" when long; the invisible list on top of it lets you pick another deck */}
           <label className="deck-pick">
-            <span className="name">{all ? "Все темы" : deck.name}</span>
+            <span className="name">{all ? "Все темы" : (group ?? deck.name)}</span>
             <IconChevronDown />
           <select value={scope} onChange={(e) => onScope(e.target.value)} aria-label="Что учить">
             <option value="all">Все темы</option>
-            {decks.map((d) => (
-              <option key={d.id} value={d.id}>{d.name}</option>
-            ))}
+            {grouped(decks.map((deck) => ({ deck }))).map((g) =>
+              g.name ? (
+                <optgroup key={`g:${g.name}`} label={g.name}>
+                  <option value={groupScope(g.name)}>{g.name}: все темы</option>
+                  {g.items.map(({ deck: d }) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </optgroup>
+              ) : (
+                <option key={g.items[0].deck.id} value={g.items[0].deck.id}>{g.items[0].deck.name}</option>
+              ),
+            )}
           </select>
           </label>
-          <span className="num">{current ? `Осталось ${queue.length} · сделано ${doneToday}` : "На сегодня всё"}</span>
+          <span className="num">{current ? `Сделано ${doneToday} из ${doneToday + queue.length}` : "На сегодня всё"}</span>
         </div>
         <div className="acts">
           <button className="icon-btn" onClick={() => undo()} disabled={!undos.length} aria-label="Отменить последнюю оценку" title="Отменить (Ctrl+Z)">

@@ -1,21 +1,25 @@
 import { useRef, useState } from "react";
 import type { Deck } from "@kaytadan/core";
 import { updateDeck } from "../lib/db";
-import { usePlan } from "../lib/plan";
+import { grouped, groupScope } from "../lib/groups";
+import { sumLoad, usePlan, type Plan } from "../lib/plan";
 import { plural, useUi } from "../lib/ui";
 import { useEnrich } from "../lib/enrich";
-import { IconMore, IconPlus, IconSearch } from "../components/Icons";
+import { IconChevronDown, IconMore, IconPlus, IconSearch } from "../components/Icons";
 
 interface Props {
   onOpen: (deck: Deck) => void;
+  onStudy: (scope: string) => void;
   onNewDeck: () => void;
+  /** make a folder, or change the one with this name */
+  onGroup: (name?: string) => void;
   onEditDeck: (deck: Deck) => void;
   onAdd: () => void;
   onEnrich: () => void;
 }
 
 /** All topics; tapping one opens its page. */
-export function Topics({ onOpen, onNewDeck, onEditDeck, onAdd, onEnrich }: Props) {
+export function Topics({ onOpen, onStudy, onNewDeck, onGroup, onEditDeck, onAdd, onEnrich }: Props) {
   const plan = usePlan();
   const enrich = useEnrich();
   const enrichText = [
@@ -25,9 +29,26 @@ export function Topics({ onOpen, onNewDeck, onEditDeck, onAdd, onEnrich }: Props
   const [q, setQ] = useState("");
   const [showArchived, setShowArchived] = useState(false);
 
+  const [openGroups, setOpenGroups] = useState<string[]>(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(OPEN_KEY) ?? "[]");
+    } catch {
+      return [];
+    }
+  });
+  const toggleGroup = (name: string) =>
+    setOpenGroups((old) => {
+      const next = old.includes(name) ? old.filter((x) => x !== name) : [...old, name];
+      sessionStorage.setItem(OPEN_KEY, JSON.stringify(next));
+      return next;
+    });
+
   const live = plan?.topics ?? [];
   const match = (d: Deck) => d.name.toLowerCase().includes(q.trim().toLowerCase());
   const active = live.filter((t) => !t.deck.archived && match(t.deck));
+  const row = ({ deck: d, load }: Plan["topics"][number], sub = false) => (
+    <DeckRow key={d.id} sub={sub} deck={d} stats={{ total: load.total, due: load.due, progress: load.total ? load.known / load.total : 0 }} onOpen={() => onOpen(d)} onEdit={() => onEditDeck(d)} />
+  );
   const archived = live.filter((t) => t.deck.archived && match(t.deck));
 
   return (
@@ -60,11 +81,48 @@ export function Topics({ onOpen, onNewDeck, onEditDeck, onAdd, onEnrich }: Props
       ) : (
         <>
           <div className="list">
-            {active.map(({ deck: d, load }) => (
-              <DeckRow key={d.id} deck={d} stats={{ total: load.total, due: load.due, progress: load.total ? load.known / load.total : 0 }} onOpen={() => onOpen(d)} onEdit={() => onEditDeck(d)} />
-            ))}
+            {/* while searching every topic is in plain sight, without folders */}
+            {q.trim()
+              ? active.map((t) => row(t))
+              : grouped(active).map(({ name, items }) => {
+                  if (!name) return row(items[0]);
+                  const open = openGroups.includes(name);
+                  const { due } = sumLoad(items);
+                  return [
+                    <div
+                      key={`g:${name}`}
+                      className="row folder"
+                      role="button"
+                      tabIndex={0}
+                      aria-expanded={open}
+                      onClick={() => toggleGroup(name)}
+                      onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+                        e.preventDefault();
+                        toggleGroup(name);
+                      }}
+                    >
+                      <span className="fold" aria-hidden="true"><IconChevronDown /></span>
+                      <span>
+                        <b>{name}</b>
+                        <small className="num">Папка · {items.length} {plural(items.length, "тема", "темы", "тем")}</small>
+                      </span>
+                      <span className={`due num ${due ? "" : "zero"}`} aria-label={`На сегодня: ${due}`} title="Карточек на сегодня">{due}</span>
+                      <button className="icon-btn row-more" onClick={(e) => { e.stopPropagation(); onGroup(name); }} aria-label={`Папка «${name}»: изменить`} title="Изменить папку">
+                        <IconMore width={18} height={18} />
+                      </button>
+                    </div>,
+                    ...(open
+                      ? [
+                          due > 0 && <button key={`go:${name}`} className="folder-go" onClick={() => onStudy(groupScope(name))}>Учить все вместе<span className="chev" aria-hidden="true" /></button>,
+                          ...items.map((t) => row(t, true)),
+                        ]
+                      : []),
+                  ];
+                })}
             {!active.length && q && <p className="muted" style={{ textAlign: "center", padding: "24px 0" }}>Ничего не нашлось</p>}
           </div>
+          {active.length > 1 && <button className="btn" style={{ marginTop: 12 }} onClick={() => onGroup()}>Собрать темы в папку</button>}
           {active.length > 0 && <p className="hint-line">Число справа — карточек на сегодня. Изменить или удалить тему: ⋯ или смахнуть влево</p>}
           {archived.length > 0 && (
             <>
@@ -73,9 +131,7 @@ export function Topics({ onOpen, onNewDeck, onEditDeck, onAdd, onEnrich }: Props
               </button>
               {showArchived && (
                 <div className="list">
-                  {archived.map(({ deck: d, load }) => (
-                    <DeckRow key={d.id} deck={d} stats={{ total: load.total, due: load.due, progress: load.total ? load.known / load.total : 0 }} onOpen={() => onOpen(d)} onEdit={() => onEditDeck(d)} />
-                  ))}
+                  {archived.map((t) => row(t))}
                 </div>
               )}
             </>
@@ -85,6 +141,8 @@ export function Topics({ onOpen, onNewDeck, onEditDeck, onAdd, onEnrich }: Props
     </>
   );
 }
+
+const OPEN_KEY = "kaytadan-folders";
 
 function Ring({ p }: { p: number }) {
   const c = 2 * Math.PI * 18;
@@ -99,8 +157,8 @@ function Ring({ p }: { p: number }) {
 
 const OPEN_X = -216;
 
-function DeckRow({ deck, stats, onOpen, onEdit }: {
-  deck: Deck; stats: { total: number; due: number; progress: number }; onOpen: () => void; onEdit: () => void;
+function DeckRow({ deck, sub, stats, onOpen, onEdit }: {
+  deck: Deck; /** inside an open folder */ sub: boolean; stats: { total: number; due: number; progress: number }; onOpen: () => void; onEdit: () => void;
 }) {
   const { toast, haptic } = useUi();
   const [open, setOpen] = useState(false);
@@ -176,7 +234,7 @@ function DeckRow({ deck, stats, onOpen, onEdit }: {
   };
 
   return (
-    <div className="row-wrap">
+    <div className={`row-wrap ${sub ? "sub" : ""}`}>
       <div className="row-actions" aria-hidden={!open}>
         <button className="edit" onClick={() => { close(); onEdit(); }} tabIndex={open ? 0 : -1}>Изменить</button>
         <button className="arch" onClick={toggleArchive} tabIndex={open ? 0 : -1}>{deck.archived ? "Вернуть" : "Архив"}</button>
