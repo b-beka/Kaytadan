@@ -6,7 +6,7 @@ import {
 } from "@kaytadan/core";
 import { db } from "../lib/db";
 import { useMeaningCheck, type Meaning } from "../lib/meaning";
-import { playWord, plural, useUi } from "../lib/ui";
+import { isLong, playWord, plural, useUi } from "../lib/ui";
 import { Sheet } from "./Sheet";
 import { IconSpeak } from "./Icons";
 
@@ -213,10 +213,10 @@ function Cram({ items, lang, onDone }: ModeProps) {
     <div className="practice">
       <Head left={`Осталось ${queue.length}`} right={`Не вспомнили: ${missed.size}`} />
       <button className="p-card" onClick={() => setFlip((f) => !f)} aria-label={flip ? "Скрыть ответ" : "Показать ответ"}>
-        <span className="p-word">{cur.q}</span>
+        <span className={`p-word ${isLong(cur.q, 40) ? "long" : ""}`}>{cur.q}</span>
         {flip ? (
           <>
-            <span className="p-answer">{cur.a}</span>
+            <span className={`p-answer ${isLong(cur.a, 90) ? "long" : ""}`}>{cur.a}</span>
             {cur.example && <span className="p-ex">{cur.example}</span>}
           </>
         ) : (

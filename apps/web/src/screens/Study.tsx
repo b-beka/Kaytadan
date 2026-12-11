@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { cardSentences, formatInterval, mixedQueue, preview, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
 import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
-import { playWord, plural, useUi } from "../lib/ui";
+import { isLong, playWord, plural, useUi } from "../lib/ui";
 import { IconBack, IconChevronDown, IconEdit, IconHelp, IconSpeak, IconUndo } from "../components/Icons";
 import { Sheet } from "../components/Sheet";
 import { TypeCard, typePair } from "./TypeCard";
@@ -321,7 +321,7 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel
   const swipeRef = useRef<HTMLDivElement>(null);
   const verdictRef = useRef<HTMLDivElement>(null);
   const flying = useRef(false);
-  const drag = useRef({ x0: 0, y0: 0, dx: 0, dy: 0, active: false, armed: -1 as Grade | -1 });
+  const drag = useRef({ x0: 0, y0: 0, dx: 0, dy: 0, active: false, armed: -1 as Grade | -1, decided: false, scroll: null as HTMLElement | null, top: 0 });
   const showTr = reverse && !!card.translation;
   // a short explanation made together with the sentences belongs to the translation; own notes stay at the end
   const aiNote = !!card.note && card.fieldSource.note === "ai";
@@ -373,7 +373,7 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || flying.current || (e.target as HTMLElement).closest("button")) return;
-    drag.current = { x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, active: true, armed: -1 };
+    drag.current = { x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, active: true, armed: -1, decided: false, scroll: null, top: 0 };
     e.currentTarget.setPointerCapture(e.pointerId);
     e.currentTarget.classList.add("dragging");
     e.currentTarget.style.transition = "none";
@@ -383,6 +383,20 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel
     if (!d.active) return;
     d.dx = e.clientX - d.x0;
     d.dy = e.clientY - d.y0;
+    // an answer that doesn't fit the card: up and down scroll it, left and right still grade
+    if (!d.decided && Math.hypot(d.dx, d.dy) >= 8) {
+      d.decided = true;
+      const mid = e.currentTarget.querySelector<HTMLElement>(`.face.${flipped ? "back" : "front"} .face-mid`);
+      if (mid && Math.abs(d.dy) > Math.abs(d.dx) && mid.scrollHeight > mid.clientHeight + 4) {
+        d.scroll = mid;
+        d.top = mid.scrollTop;
+        e.currentTarget.style.transform = "";
+      }
+    }
+    if (d.scroll) {
+      d.scroll.scrollTop = d.top - d.dy;
+      return;
+    }
     e.currentTarget.style.transform = `translate(${d.dx}px, ${d.dy}px) rotate(${d.dx / 22}deg)`;
     if (Math.hypot(d.dx, d.dy) < 12) return showVerdict(-1, 0);
     const g = dirOf(d.dx, d.dy);
@@ -400,6 +414,7 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel
     d.active = false;
     const el = e.currentTarget;
     el.classList.remove("dragging");
+    if (d.scroll) return;
     if (Math.hypot(d.dx, d.dy) < 8) {
       el.style.transform = "";
       flip();
@@ -469,10 +484,10 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel
               </div>
               <div className="face-mid">
                 {showTr ? (
-                  <div className="tr">{card.translation}</div>
+                  <div className={`tr ${isLong(card.translation, 90) ? "long" : ""}`}>{card.translation}</div>
                 ) : (
                   <>
-                    <div className="word">{card.word}</div>
+                    <div className={`word ${isLong(card.word, 40) ? "long" : ""}`}>{card.word}</div>
                     {card.ipa && <div className="ipa">{card.ipa}</div>}
                   </>
                 )}
@@ -490,10 +505,10 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel
                 </span>
               </div>
               <div className="face-mid">
-                {showTr ? <div className="word">{card.word}</div> : <div className="word-sm">{card.word}</div>}
+                {showTr ? <div className={`word ${isLong(card.word, 40) ? "long" : ""}`}>{card.word}</div> : <div className="word-sm">{card.word}</div>}
                 {showTr && card.ipa && <div className="ipa">{card.ipa}</div>}
                 {!showTr && (
-                  <div className={`tr ${card.translation ? "" : "empty"}`}>{card.translation ?? (subject ? "Ответа пока нет" : "Перевода пока нет")}</div>
+                  <div className={`tr ${!card.translation ? "empty" : isLong(card.translation, 90) ? "long" : ""}`}>{card.translation ?? (subject ? "Ответа пока нет" : "Перевода пока нет")}</div>
                 )}
                 {aiNote && <p className="gist">{card.note}</p>}
                 {card.image && <CardImage refId={card.image} />}

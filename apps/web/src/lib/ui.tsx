@@ -123,6 +123,9 @@ export function speak(text: string, lang: string) {
   }
 }
 
+/** Exam questions and answers are sentences, not words: they get smaller text and keep their line breaks. */
+export const isLong = (t: string | undefined, max: number) => !!t && (t.length > max || t.includes("\n"));
+
 export const plural = (n: number, one: string, few: string, many: string) =>
   n % 10 === 1 && n % 100 !== 11
     ? one
