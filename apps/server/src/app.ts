@@ -704,6 +704,24 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
     const { who } = inRoom(req, req.params.id);
     return shared.changes(req.params.id, req.params.deck, who, now());
   });
+  // test results: people who hide their progress are seen only by themselves, like in the rating
+  app.get<{ Params: { id: string; deck: string } }>("/api/rooms/:id/decks/:deck/results", async (req) => {
+    const { v, who } = inRoom(req, req.params.id);
+    const rows = shared.results(req.params.id, req.params.deck, who).map((r) => ({ ...r, me: r.id === v.id }));
+    return { rows: rows.filter((r) => r.me || !social.profile(r.id).hidden) };
+  });
+  app.post<{ Params: { id: string; deck: string }; Body: { right: number; total: number } }>(
+    "/api/rooms/:id/decks/:deck/results",
+    {
+      config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+      schema: body({ right: { type: "integer", minimum: 0, maximum: MAX_CARDS }, total: { type: "integer", minimum: 1, maximum: MAX_CARDS } }, ["right", "total"]),
+    },
+    async (req) => {
+      const { who } = inRoom(req, req.params.id, true);
+      shared.saveResult(req.params.id, req.params.deck, who, req.body.right, req.body.total, now());
+      return { ok: true };
+    },
+  );
   app.post<{ Params: { id: string; deck: string } }>("/api/rooms/:id/decks/:deck/delete", async (req) => {
     const { who } = inRoom(req, req.params.id);
     shared.remove(req.params.id, req.params.deck, who);

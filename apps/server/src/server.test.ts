@@ -953,6 +953,42 @@ describe("topics for chosen people in a room", () => {
   });
 });
 
+describe("test results in a room", () => {
+  it("keeps the best and the last result, respects access and hidden progress", async () => {
+    const a = await admin();
+    const room = (await post("/api/rooms", { name: "Group" }, a)).json().id as string;
+    const code = (await get(`/api/rooms/${room}`, a)).json().code as string;
+    const b = sessionOf(await post("/api/auth/register", { login: "dana", password: "correct-horse", room: code }));
+    const c = sessionOf(await post("/api/auth/register", { login: "timur", password: "correct-horse", room: code }));
+    const dana = (await get(`/api/rooms/${room}`, a)).json().members.find((m: { login: string }) => m.login === "dana").id as string;
+    const deck = (await post(`/api/rooms/${room}/decks`, { name: "T", cards: [{ word: "Q", translation: "A" }], for: [dana] }, a)).json().id as string;
+    const url = `/api/rooms/${room}/decks/${deck}/results`;
+    const rows = async (who: string) => (await get(url, who)).json().rows;
+
+    expect(await rows(b)).toEqual([]);
+    expect((await post(url, { right: 8, total: 10 }, b)).statusCode).toBe(200);
+    expect((await post(url, { right: 16, total: 20 }, b)).statusCode).toBe(200); // the same share, a longer test
+    expect((await post(url, { right: 3, total: 10 }, b)).statusCode).toBe(200);
+    expect(await rows(b)).toMatchObject([{ login: "dana", me: true, right: 16, total: 20, lastRight: 3, lastTotal: 10, tries: 3 }]);
+    await post(url, { right: 9, total: 10 }, a);
+    expect((await rows(b)).map((r: { login: string }) => r.login)[1]).toBe("dana");
+
+    expect((await post(url, { right: 11, total: 10 }, b)).statusCode).toBe(400);
+    expect((await post(url, { right: 0, total: 0 }, b)).statusCode).toBe(400);
+    // no access to the topic: neither read nor write
+    expect((await get(url, c)).statusCode).toBe(404);
+    expect((await post(url, { right: 1, total: 1 }, c)).statusCode).toBe(404);
+    // hidden progress: only the person sees it
+    await post("/api/friends/profile", { hidden: true }, b);
+    expect(await rows(a)).toHaveLength(1);
+    expect(await rows(b)).toHaveLength(2);
+    // leaving the room removes the result
+    await post(`/api/rooms/${room}/kick`, { id: dana }, a);
+    await post("/api/friends/profile", { hidden: false }, b);
+    expect(await rows(a)).toHaveLength(1);
+  });
+});
+
 describe("meaning check of typed answers", () => {
   it("needs an account, checks the input and answers with the AI's verdict", async () => {
     await app.close();

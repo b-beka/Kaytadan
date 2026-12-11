@@ -27,8 +27,13 @@ export function TestSheet({ open, decks, defaultDeckId, onClose, onLogin }: Prop
   );
 }
 
-/** A test from the user's own cards: the question is the front, the answer is the back. */
-function TestForm({ decks, defaultDeckId, onLogin }: Omit<Props, "open" | "onClose">) {
+/** What a test needs from a card. "id" is the person's own card, so that mistakes get to its "Слабые места". */
+export interface TestCard { id?: string; word: string; translation?: string; wrong?: string; example?: string; note?: string }
+
+/** A test from the user's own cards (or from the given ones): the question is the front, the answer is the back. */
+export function TestForm({ decks = [], defaultDeckId, given, onLogin, onResult }: {
+  decks?: Deck[]; defaultDeckId?: string; given?: TestCard[]; onLogin: () => void; onResult?: (right: number, total: number) => void;
+}) {
   const { prefs } = useUi();
   const { server, user } = useAccount();
   const [deckId, setDeckId] = useState(defaultDeckId ?? decks[0]?.id ?? "");
@@ -39,17 +44,18 @@ function TestForm({ decks, defaultDeckId, onLogin }: Omit<Props, "open" | "onClo
   const [error, setError] = useState("");
   const [run, setRun] = useState<Run | null>(null);
 
-  const cards = useLiveQuery(
-    () => (deckId ? db.cards.where("deckId").equals(deckId).filter((c) => !c.deleted && !!c.translation?.trim()).toArray() : []),
-    [deckId],
-  ) ?? [];
+  const stored = useLiveQuery(
+    () => (deckId && !given ? db.cards.where("deckId").equals(deckId).filter((c) => !c.deleted && !!c.translation?.trim()).toArray() : []),
+    [deckId, !given],
+  );
+  const cards: TestCard[] = given ? given.filter((c) => !!c.translation?.trim()) : (stored ?? []);
   const answers = new Set(cards.map((c) => normalizeAnswer(c.translation!))).size;
   // cards from an imported test bring their own wrong options
   const own = cards.filter((c) => wrongList(c.wrong).length > 0).length;
   const aiReady = server === "online" && !!user;
 
-  if (run?.kind === "choice") return <Quiz questions={run.questions} onNew={() => setRun(null)} newLabel="Настроить тест" />;
-  if (run?.kind === "type") return <TypedQuiz items={run.items} onNew={() => setRun(null)} newLabel="Настроить тест" />;
+  if (run?.kind === "choice") return <Quiz questions={run.questions} onResult={onResult} onNew={() => setRun(null)} newLabel="Настроить тест" />;
+  if (run?.kind === "type") return <TypedQuiz items={run.items} onResult={onResult} onNew={() => setRun(null)} newLabel="Настроить тест" />;
 
   const tooFew = cards.length < 2;
   const deckOptionsLow = format === "choice" && source === "deck" && answers < 4 && own < cards.length;
@@ -91,14 +97,16 @@ function TestForm({ decks, defaultDeckId, onLogin }: Omit<Props, "open" | "onClo
 
   return (
     <>
-      <div className="field">
-        <label htmlFor="t-deck">Тема</label>
-        <select id="t-deck" value={deckId} onChange={(e) => setDeckId(e.target.value)}>
-          {decks.map((d) => (
-            <option key={d.id} value={d.id}>{d.name}</option>
-          ))}
-        </select>
-      </div>
+      {!given && (
+        <div className="field">
+          <label htmlFor="t-deck">Тема</label>
+          <select id="t-deck" value={deckId} onChange={(e) => setDeckId(e.target.value)}>
+            {decks.map((d) => (
+              <option key={d.id} value={d.id}>{d.name}</option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="field">
         <span className="label">Как отвечать</span>
         <div className="seg" role="group" aria-label="Как отвечать" style={{ ["--n" as string]: 2 }}>
@@ -126,7 +134,7 @@ function TestForm({ decks, defaultDeckId, onLogin }: Omit<Props, "open" | "onClo
       <div className="field">
         <label htmlFor="t-count">Сколько вопросов</label>
         <select id="t-count" value={count} onChange={(e) => setCount(Number(e.target.value))}>
-          {[5, 10, 20].map((n) => (
+          {[5, 10, 20, 50].map((n) => (
             <option key={n} value={n}>{n}</option>
           ))}
           <option value={0}>Все ({cards.length})</option>

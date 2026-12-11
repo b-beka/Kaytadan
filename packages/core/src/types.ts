@@ -152,6 +152,10 @@ export interface Prefs {
   algorithm: Algorithm;
   /** when a typed answer doesn't match letter by letter, ask the server's AI whether it is right in meaning */
   meaningCheck: boolean;
+  /** cards in one study session: 0 = today's plan, -1 = all that are left, otherwise the number */
+  sessionSize: number;
+  /** study cards in a mixed order */
+  shuffle: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -164,4 +168,6 @@ export const DEFAULT_PREFS: Prefs = {
   nativeLang: "ru",
   algorithm: "fsrs",
   meaningCheck: true,
+  sessionSize: 0,
+  shuffle: false,
 };

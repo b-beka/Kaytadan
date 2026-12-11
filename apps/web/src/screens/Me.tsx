@@ -9,16 +9,14 @@ import { AccountSection } from "../components/AccountSection";
 import { AdminPanel } from "../components/AdminPanel";
 import { InstallSection } from "../components/InstallSection";
 import { ReminderRow } from "../components/ReminderRow";
+import { Switch } from "../components/Switch";
+import { ServerStatus } from "../components/ServerStatus";
 import { SubHead } from "../components/SubHead";
 import type { AuthMode } from "../components/AuthSheet";
 import { useAccount } from "../lib/account";
 import { MyStats } from "./Stats";
 
 const NATIVE: [string, string][] = [["ru", "Русский"], ["kk", "Казахский"], ["uk", "Украинский"], ["en", "Английский"], ["tr", "Турецкий"], ["de", "Немецкий"]];
-
-function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (v: boolean) => void }) {
-  return <button className="switch" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />;
-}
 
 export type MePage = "stats" | "study" | "look" | "account" | "data" | "server";
 const TITLES: Record<MePage, string> = { stats: "Прогресс", study: "Учёба", look: "Оформление", account: "Аккаунт", data: "Приложение и данные", server: "Сервер" };
@@ -61,6 +59,7 @@ export function Me({ page, onPage, onBack, onAuth, onEditCard, onPractice }: {
           </button>
         ))}
       </div>
+      <ServerStatus />
     </>
   );
 }
@@ -76,7 +75,7 @@ function StudySettings() {
   return (
       <div className="set">
         <div className="set-row">
-          <span><b>Новых карточек в день</b><small>В каждой теме. Если близко экзамен, будет больше</small></span>
+          <span><b>Новых карточек в день</b><small>В каждой теме, для занятия по плану. Если близко экзамен, будет больше</small></span>
           <span className="stepper">
             <button onClick={() => set((p) => ({ dailyNew: Math.max(0, p.dailyNew - 5) }))} aria-label="Меньше">−</button>
             <output className="num">{prefs.dailyNew}</output>

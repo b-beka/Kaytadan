@@ -339,6 +339,9 @@ label.btn { text-align: center; }
 .set { border-radius: var(--r-md); background: var(--card); border: 1px solid var(--line); overflow: hidden; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; padding: 8px 14px; }
 .set-row + .set-row { border-top: 1px solid var(--line); }
+.set-row small.srv-state { display: flex; align-items: center; gap: 7px; }
+.srv-state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--again); }
+.srv-state.on::before { background: var(--good); }
 .set-row b { font-weight: 500; font-size: 14.5px; }
 .set-row small { display: block; color: var(--muted); font-size: 12.5px; }
 .set-row select { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 6px 8px; font-size: 13px; max-width: 46%; }

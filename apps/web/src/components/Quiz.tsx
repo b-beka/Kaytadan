@@ -49,7 +49,9 @@ function Score({ right, total, misses, saved, onNew, onRestart, onMissed, newLab
 }
 
 /** Multiple choice; questions and their options are shuffled on every run. */
-export function Quiz({ questions, onNew, newLabel = "Другой тест" }: { questions: ChoiceQuestion[]; onNew: () => void; newLabel?: string }) {
+export function Quiz({ questions, onNew, newLabel = "Другой тест", onResult }: {
+  questions: ChoiceQuestion[]; onNew: () => void; newLabel?: string; /** the whole test was taken (not the repeat of mistakes) */ onResult?: (right: number, total: number) => void;
+}) {
   const mix = (list: ChoiceQuestion[]) =>
     shuffle(list).map((q) => {
       const order = shuffle(q.options.map((_, k) => k));
@@ -75,6 +77,7 @@ export function Quiz({ questions, onNew, newLabel = "Другой тест" }: {
     if (k !== q.answer) setMisses((m) => [...m, { q: q.q, right: q.options[q.answer], given: q.options[k], from: q }]);
   };
   const next = () => {
+    if (i === order.length - 1 && order.length === questions.length) onResult?.(order.length - misses.length, order.length);
     setI(i + 1);
     setChosen(null);
   };
@@ -109,7 +112,9 @@ export function Quiz({ questions, onNew, newLabel = "Другой тест" }: {
 const VERDICT: Record<Verdict, [string, string]> = { right: ["Верно", "good"], close: ["Верно, но с опечаткой", "hard"], wrong: ["Неверно", "again"] };
 
 /** Written test: the answer is typed and checked; a small typo still counts. */
-export function TypedQuiz({ items, onNew, newLabel = "Другой тест" }: { items: TypedQuestion[]; onNew: () => void; newLabel?: string }) {
+export function TypedQuiz({ items, onNew, newLabel = "Другой тест", onResult }: {
+  items: TypedQuestion[]; onNew: () => void; newLabel?: string; onResult?: (right: number, total: number) => void;
+}) {
   const [order, setOrder] = useState(() => shuffle(items));
   const [i, setI] = useState(0);
   const [given, setGiven] = useState("");
@@ -139,6 +144,7 @@ export function TypedQuiz({ items, onNew, newLabel = "Другой тест" }: 
     e.preventDefault();
     if (checking) return;
     if (verdict) {
+      if (i === order.length - 1 && order.length === items.length) onResult?.(order.length - misses.length, order.length);
       setI(i + 1);
       setGiven("");
       setVerdict(null);

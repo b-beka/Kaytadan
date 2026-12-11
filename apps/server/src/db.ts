@@ -171,6 +171,21 @@ const MIGRATIONS: string[] = [
     FOREIGN KEY (room_id, user_id) REFERENCES room_members(room_id, user_id) ON DELETE CASCADE
   );
   CREATE INDEX room_deck_access_member ON room_deck_access(room_id, user_id);`,
+  // v11: tests taken from a room's deck: one row per person with the best and the last result
+  `CREATE TABLE room_results (
+    deck_id TEXT NOT NULL REFERENCES room_decks(id) ON DELETE CASCADE,
+    room_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    best_right INTEGER NOT NULL,
+    best_total INTEGER NOT NULL,
+    last_right INTEGER NOT NULL,
+    last_total INTEGER NOT NULL,
+    tries INTEGER NOT NULL DEFAULT 1,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (deck_id, user_id),
+    FOREIGN KEY (room_id, user_id) REFERENCES room_members(room_id, user_id) ON DELETE CASCADE
+  );
+  CREATE INDEX room_results_member ON room_results(room_id, user_id);`,
 ];
 
 export type DB = DatabaseSync;

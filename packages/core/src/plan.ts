@@ -35,12 +35,12 @@ export function dayLoad(cards: Card[], now: number, dailyNew: number, newDone: n
 /**
  * One study queue over several topics. Each topic keeps its own daily limit of new cards (larger when its exam is close);
  * cards being learned come first, then repetitions with new cards mixed in.
- * With a single topic the result is the same as buildQueue.
+ * With a single topic the result is the same as buildQueue. "only" keeps the queue to the cards of one session.
  */
-export function mixedQueue(topics: { cards: Card[]; newDone: number; exam?: string }[], now: number, dailyNew: number): Card[] {
+export function mixedQueue(topics: { cards: Card[]; newDone: number; exam?: string }[], now: number, dailyNew: number, only?: ReadonlySet<string>): Card[] {
   const all = topics.flatMap((t) => {
     const exam = examPlan(t.cards, now, t.exam, dailyNew, t.newDone);
-    return buildQueue(t.cards, now, exam?.perDay ?? dailyNew, t.newDone, exam?.due);
+    return buildQueue(only ? t.cards.filter((c) => only.has(c.id)) : t.cards, now, exam?.perDay ?? dailyNew, t.newDone, exam?.due);
   });
   const byDue = (a: Card, b: Card) => a.due - b.due;
   const learn = all.filter((c) => c.state === "learn" && c.due <= now).sort(byDue);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { api, ApiError } from "../lib/api";
 import { cleanWrong } from "@kaytadan/core";
@@ -8,6 +8,7 @@ import { useAccount } from "../lib/account";
 import { plural, useUi } from "../lib/ui";
 import { copyRoomDeck, shareable, updateCopy, type SharedCard } from "../lib/roomDecks";
 import { AccessSheet, AudiencePicker, audienceReady, audienceText, type Audience, type Person } from "../components/AccessSheet";
+import { TestForm, type TestCard } from "../components/TestSheet";
 import { Sheet } from "../components/Sheet";
 import { IconBack } from "../components/Icons";
 
@@ -22,6 +23,7 @@ interface Proposal {
 interface DeckView { id: string; name: string; rev: number; addedById: string | null; members: number; cards: SharedCard[]; proposals: Proposal[]; for?: Audience }
 
 const failed = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
+interface Result { id: string; login: string; me: boolean; right: number; total: number; lastRight: number; lastTotal: number; tries: number }
 const KEY = "kaytadan-room-deck";
 
 /** Decks the room shares. Changes to cards are proposed and accepted by a vote. */
@@ -193,6 +195,30 @@ function SharedDeck({ room, deckId, onBack, onStudy }: { room: RoomLite; deckId:
       setBusy(false);
     }
   };
+  const [testing, setTesting] = useState(false);
+  const [results, setResults] = useState<Result[]>([]);
+  const loadResults = useCallback(
+    () => api<{ rows: Result[] }>(`/api/rooms/${room.id}/decks/${deckId}/results`).then((r) => setResults(r.rows), () => undefined),
+    [room.id, deckId],
+  );
+  useEffect(() => {
+    loadResults();
+  }, [loadResults]);
+  // the person's own cards made from this topic: a mistake in the test goes to their "Слабые места"
+  const mine = useLiveQuery(async () => (copy ? db.cards.where("deckId").equals(copy.id).filter((c) => !c.deleted && !!c.origin).toArray() : []), [copy?.id]);
+  const testCards = useMemo<TestCard[]>(() => {
+    const own = new Map((mine ?? []).map((c) => [c.origin, c.id]));
+    return (deck?.cards ?? []).map((c) => ({ ...c, id: own.get(`room:${c.id}`) }));
+  }, [deck, mine]);
+  const saveResult = async (right: number, total: number) => {
+    if (!room.member) return;
+    try {
+      await api(`/api/rooms/${room.id}/decks/${deckId}/results`, { body: { right, total } });
+      await loadResults();
+    } catch (e) {
+      toast(failed(e, "Результат не сохранился: нет связи с сервером"));
+    }
+  };
   const vote = (p: Proposal, yes: boolean) =>
     run(async () => {
       const r = await api<{ status: Proposal["status"] }>(`/api/rooms/${room.id}/proposals/${p.id}/vote`, { body: { yes } });
@@ -250,6 +276,28 @@ function SharedDeck({ room, deckId, onBack, onStudy }: { room: RoomLite; deckId:
               ? "Комната приняла новые правки. Обновление сохранит ваш прогресс."
               : "Принятые правки можно будет подтянуть этой же кнопкой."}
         </small>
+        <button className="btn" onClick={() => setTesting(true)}>Пройти тест</button>
+      </section>
+
+      <section className="block-sec">
+        <div className="label">Результаты теста</div>
+        {results.length ? (
+          <div className="list board">
+            {results.map((r, i) => (
+              <div className={`item board-row ${r.me ? "me" : ""}`} key={r.id}>
+                <span className="place num">{i + 1}</span>
+                <span className="who">
+                  <b>{r.login}{r.me && <small> · вы</small>}</b>
+                  <small>{r.right} из {r.total}{r.tries > 1 && ` · ${r.tries} ${plural(r.tries, "попытка", "попытки", "попыток")}, последняя ${Math.round((r.lastRight / r.lastTotal) * 100)}%`}</small>
+                </span>
+                <span className="pts num">{Math.round((r.right / r.total) * 100)}%</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="note">Тест пока никто не проходил.</p>
+        )}
+        <small className="note">Показан лучший результат. Его видят все, кому открыта тема, но если человек скрыл свой прогресс, его результат виден только ему.</small>
       </section>
 
       {!!open.length && (
@@ -301,6 +349,9 @@ function SharedDeck({ room, deckId, onBack, onStudy }: { room: RoomLite; deckId:
         </button>
       )}
 
+      <Sheet open={testing} title={`Тест: ${deck.name}`} onClose={() => setTesting(false)}>
+        {testing && <TestForm given={testCards} onLogin={() => setTesting(false)} onResult={saveResult} />}
+      </Sheet>
       <AccessSheet open={access} roomId={room.id} decks={[deck]} people={room.members} start={[deck.id]} onClose={() => setAccess(false)} onSaved={load} />
       <CardSheet
         card={edit}

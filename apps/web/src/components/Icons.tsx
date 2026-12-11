@@ -28,6 +28,9 @@ export const IconUser = (p: SVGProps<SVGSVGElement>) => (
 export const IconUndo = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base({ width: 18, height: 18, strokeWidth: 2.2, ...p })}><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
 );
+export const IconSettings = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base({ width: 18, height: 18, strokeWidth: 2.2, ...p })}><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="3" /><circle cx="8" cy="17" r="3" /></svg>
+);
 export const IconHelp = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base({ width: 18, height: 18, strokeWidth: 2.2, ...p })}><circle cx="12" cy="12" r="10" /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></svg>
 );

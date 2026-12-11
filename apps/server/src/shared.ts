@@ -104,6 +104,14 @@ export function makeShared(db: DB) {
     hasAccess: db.prepare("SELECT 1 FROM room_deck_access WHERE deck_id = ? AND user_id = ?"),
     accessOfRoom: db.prepare("SELECT a.deck_id, a.user_id FROM room_deck_access a JOIN room_decks d ON d.id = a.deck_id WHERE d.room_id = ?"),
     accessOf: db.prepare("SELECT user_id FROM room_deck_access WHERE deck_id = ?"),
+    results: db.prepare("SELECT r.*, u.login FROM room_results r JOIN users u ON u.id = r.user_id WHERE r.deck_id = ?"),
+    // a better share of right answers wins; with the same share, the longer test
+    saveResult: db.prepare(`INSERT INTO room_results (deck_id, room_id, user_id, best_right, best_total, last_right, last_total, at)
+      VALUES ($deck, $room, $user, $right, $total, $right, $total, $at)
+      ON CONFLICT (deck_id, user_id) DO UPDATE SET
+        best_right = CASE WHEN $right * best_total > best_right * $total OR ($right * best_total = best_right * $total AND $total > best_total) THEN $right ELSE best_right END,
+        best_total = CASE WHEN $right * best_total > best_right * $total OR ($right * best_total = best_right * $total AND $total > best_total) THEN $total ELSE best_total END,
+        last_right = $right, last_total = $total, tries = tries + 1, at = $at`),
     setRestricted: db.prepare("UPDATE room_decks SET restricted = ? WHERE id = ?"),
     clearAccess: db.prepare("DELETE FROM room_deck_access WHERE deck_id = ?"),
     /** only people who are in the room right now */
@@ -204,6 +212,22 @@ export function makeShared(db: DB) {
           setAudience(roomId, id, members);
         }
       });
+    },
+
+    saveResult(roomId: string, deckId: string, v: Asker, right: number, total: number, now: number) {
+      deckOf(roomId, deckId, v);
+      if (right > total) throw new SharedError(400, "Правильных ответов больше, чем вопросов");
+      q.saveResult.run({ $deck: deckId, $room: roomId, $user: v.id, $right: right, $total: total, $at: now });
+    },
+
+    /** Everyone's test results, the best first. */
+    results(roomId: string, deckId: string, v: Asker) {
+      deckOf(roomId, deckId, v);
+      const rows = q.results.all(deckId) as unknown as
+        { user_id: string; login: string; best_right: number; best_total: number; last_right: number; last_total: number; tries: number; at: number }[];
+      return rows
+        .map((r) => ({ id: r.user_id, login: r.login, right: r.best_right, total: r.best_total, lastRight: r.last_right, lastTotal: r.last_total, tries: r.tries, at: r.at }))
+        .sort((a, b) => b.right / b.total - a.right / a.total || b.total - a.total || a.login.localeCompare(b.login));
     },
 
     /** Removing a whole deck is not voted on: the person who added it or the room admin does it. */

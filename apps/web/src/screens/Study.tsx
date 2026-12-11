@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { cardSentences, formatInterval, mixedQueue, preview, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
+import { cardSentences, formatInterval, mixedQueue, pickSession, preview, shuffleQueue, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
 import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
 import { decksInScope, grouped, groupScope, scopeGroup } from "../lib/groups";
 import { isLong, playWord, plural, useUi } from "../lib/ui";
-import { IconBack, IconChevronDown, IconEdit, IconHelp, IconSpeak, IconUndo } from "../components/Icons";
+import { IconBack, IconChevronDown, IconEdit, IconSettings, IconSpeak, IconUndo } from "../components/Icons";
+import { SessionSheet } from "../components/SessionSheet";
 import { Sheet } from "../components/Sheet";
 import { TypeCard, typePair } from "./TypeCard";
 import { mediaUrl } from "../lib/media";
@@ -77,6 +78,9 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
       /* ignore */
     }
   };
+  const [settings, setSettings] = useState(false);
+  const [round, setRound] = useState(() => Math.random());
+  const session = useRef<{ key: string; ids: string[] } | null>(null);
   const all = scope === "all";
   const group = scopeGroup(scope);
   const inScope = decksInScope(scope, decks);
@@ -103,17 +107,24 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gone]);
-  const queue = cards && today && !gone
-    ? mixedQueue(
-        inScope.map((d) => ({
-          cards: cards.filter((c) => c.deckId === d.id),
-          newDone: today.filter((r) => r.deckId === d.id && r.state === "new").length,
-          exam: d.exam,
-        })),
-        now,
-        prefs.dailyNew,
-      )
+  const topics = cards && today && !gone
+    ? inScope.map((d) => ({
+        cards: cards.filter((c) => c.deckId === d.id),
+        newDone: today.filter((r) => r.deckId === d.id && r.state === "new").length,
+        exam: d.exam,
+      }))
     : [];
+  // a session of a chosen size keeps the cards it started with until they are done; "round" also is the seed of the mixing
+  const size = prefs.sessionSize;
+  const seed = prefs.shuffle ? round : undefined;
+  const sessionKey = `${scopeKey}|${size}|${seed ?? ""}|${round}`;
+  if (size > 0 && session.current?.key !== sessionKey) {
+    const ids = pickSession(mixedQueue(topics, now, Infinity), size, seed).map((c) => c.id);
+    session.current = ids.length ? { key: sessionKey, ids } : null;
+  }
+  const picked = size > 0 ? (session.current?.ids ?? []) : null;
+  const planned = mixedQueue(topics, now, size ? Infinity : prefs.dailyNew, picked ? new Set(picked) : undefined);
+  const queue = seed === undefined ? planned : shuffleQueue(planned, seed);
   useUsage(queue, inScope);
   if (gone) return null;
   const current = queue[0];
@@ -121,7 +132,8 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
   const lang = deck.lang ?? prefs.speechLang;
   const counts = { new: 0, learn: 0, rev: 0 };
   queue.forEach((c) => counts[c.state]++);
-  const doneToday = today?.length ?? 0;
+  // in a session of a chosen size only its own cards count
+  const doneToday = picked ? picked.length - queue.length : (today?.length ?? 0);
   const progress = doneToday + queue.length ? doneToday / (doneToday + queue.length) : 0;
   const subject = deck.kind === "subject";
   const labels = subject ? SUBJECT_LABEL : STATE_LABEL;
@@ -180,14 +192,14 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
             )}
           </select>
           </label>
-          <span className="num">{current ? `Сделано ${doneToday} из ${doneToday + queue.length}` : "На сегодня всё"}</span>
+          <span className="num">{current ? `Сделано ${doneToday} из ${doneToday + queue.length}` : picked?.length ? `Сделано ${picked.length} из ${picked.length}` : "На сегодня всё"}</span>
         </div>
         <div className="acts">
           <button className="icon-btn" onClick={() => undo()} disabled={!undos.length} aria-label="Отменить последнюю оценку" title="Отменить (Ctrl+Z)">
             <IconUndo />
           </button>
-          <button className="icon-btn" onClick={() => setHint(true)} aria-label="Как учиться" title="Как учиться">
-            <IconHelp />
+          <button className="icon-btn" onClick={() => setSettings(true)} aria-label="Настройки занятия" title="Настройки занятия">
+            <IconSettings />
           </button>
         </div>
       </div>
@@ -235,11 +247,14 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
           onEdit={() => onEdit(current)}
           onSource={() => onSource(current)}
         />
+      ) : picked?.length ? (
+        <SessionDone size={picked.length} next={Math.min(size, mixedQueue(topics, now, Infinity).length)} onNext={() => setRound(Math.random())} onBack={onBack} />
       ) : cards && today ? (
-        <Finished cards={cards} today={today.length} correct={today.filter((r) => r.grade > 0).length} now={now} all={all} onAdd={onAdd} onBack={onBack} onPractice={onPractice} />
+        <Finished cards={cards} today={today.length} correct={today.filter((r) => r.grade > 0).length} now={now} all={all} onAdd={onAdd} onBack={onBack} onPractice={onPractice} onMore={size === 0 ? () => setSettings(true) : undefined} />
       ) : (
         <div className="deckarea" />
       )}
+      <SessionSheet open={settings} onClose={() => setSettings(false)} onHelp={() => { setSettings(false); setHint(true); }} />
       <Sheet open={hint} title="Как учиться" onClose={closeHint}>
         <ol className="intro">
           <li><b>Нажмите на карточку</b>, чтобы увидеть перевод или ответ. Нажмите ещё раз, чтобы вернуться.</li>
@@ -262,8 +277,22 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
   );
 }
 
-function Finished({ cards, today, correct, now, all, onAdd, onBack, onPractice }: {
-  cards: Card[]; today: number; correct: number; now: number; all: boolean; onAdd: () => void; onBack: () => void; onPractice: (mode?: "cram") => void;
+/** The chosen number of cards is done: take as many again or stop. */
+function SessionDone({ size, next, onNext, onBack }: { size: number; next: number; onNext: () => void; onBack: () => void }) {
+  return (
+    <div className="deckarea">
+      <div className="empty-state">
+        <h3>Занятие пройдено</h3>
+        <p>{size} {plural(size, "карточка", "карточки", "карточек")} готово.{next ? " Можно продолжить или отдохнуть." : " Больше на сегодня карточек нет."}</p>
+        {next > 0 && <button className="btn primary" onClick={onNext}>Ещё {next} {plural(next, "карточка", "карточки", "карточек")}</button>}
+        <button className={`btn ${next ? "" : "primary"}`} onClick={onBack}>Закончить</button>
+      </div>
+    </div>
+  );
+}
+
+function Finished({ cards, today, correct, now, all, onAdd, onBack, onPractice, onMore }: {
+  cards: Card[]; today: number; correct: number; now: number; all: boolean; onAdd: () => void; onBack: () => void; onPractice: (mode?: "cram") => void; /** pick another number of cards than the plan has */ onMore?: () => void;
 }) {
   const live = cards.filter((c) => !c.deleted);
   const learning = live.filter((c) => c.state === "learn").sort((a, b) => a.due - b.due);
@@ -296,6 +325,7 @@ function Finished({ cards, today, correct, now, all, onAdd, onBack, onPractice }
         ) : (
           <>
             <button className="btn primary" onClick={onBack}>Готово</button>
+            {fresh > 0 && onMore && <button className="btn" onClick={onMore}>Учить ещё</button>}
             {live.length >= 2 && (all
               ? <button className="btn" onClick={() => onPractice()}>Тренировки</button>
               : <button className="btn" onClick={() => onPractice("cram")}>Повторить всё ещё раз</button>)}

@@ -73,7 +73,7 @@ function ago(t: number) {
   return new Date(t).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
 }
 
-function SyncRow() {
+export function SyncRow() {
   const { state, error, lastAt, pending, rejected, syncNow } = useSync();
   const text =
     state === "syncing" ? "Синхронизация…"
