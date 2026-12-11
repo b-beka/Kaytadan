@@ -418,7 +418,15 @@ details.more[open] summary::after { transform: rotate(45deg); }
 .board-row .pts { font-weight: 600; font-size: 16px; }
 .board-row .pts small { font-weight: 400; color: var(--muted); font-size: 12px; }
 .check-row { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; }
-.check-row input { width: 18px; height: 18px; accent-color: var(--ink); }
+.check-row input { width: 18px; height: 18px; flex: none; accent-color: var(--ink); }
+/* several topics or people to tick */
+.pick { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; }
+.pick legend { float: left; padding: 0; font-size: 13px; color: var(--muted); }
+.pick-list { grid-column: 1 / -1; display: grid; max-height: 232px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); }
+.pick-list .check-row { min-height: 44px; padding: 6px 12px; font-size: 14.5px; font-weight: 400; color: var(--ink); }
+.pick-list .check-row input { width: 18px; min-height: 0; height: 18px; padding: 0; }
+.pick-list .check-row + .check-row { border-top: 1px solid var(--line); }
+.pick-list .check-row span { min-width: 0; overflow-wrap: anywhere; }
 .link-btn:disabled { opacity: .4; cursor: default; }
 .sv { position: relative; aspect-ratio: 1.6; border-radius: 6px; cursor: crosshair; touch-action: none; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), hsl(var(--h, 0) 100% 50%); }
 .thumb { position: absolute; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); transform: translate(-50%, -50%); pointer-events: none; }

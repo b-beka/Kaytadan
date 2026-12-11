@@ -662,39 +662,51 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
     const v = viewer(req);
     const a = rooms.access(roomId, v);
     if (needMember && !a.member) throw new HttpError(403, "Это могут делать только участники комнаты");
-    return { v, ...a };
+    return { v, ...a, who: { id: v.id, manage: a.manage } };
   };
   const cardSchema = {
     type: "object", additionalProperties: false, required: ["word"],
-    properties: { word: str(1, 500), translation: str(0, 2000), ipa: str(0, 2000), pos: str(0, 2000), example: str(0, 2000), note: str(0, 2000) },
+    properties: { word: str(1, 500), translation: str(0, 2000), ipa: str(0, 2000), pos: str(0, 2000), example: str(0, 2000), note: str(0, 2000), wrong: str(0, 2000) },
   };
+  // the people a deck is for; null = everyone in the room
+  const audience = { type: ["array", "null"], maxItems: 500, items: str(1, 64) };
   app.get<{ Params: { id: string } }>("/api/rooms/:id/decks", async (req) => {
-    inRoom(req, req.params.id);
-    return { decks: shared.list(req.params.id, now()) };
+    const { who } = inRoom(req, req.params.id);
+    return { decks: shared.list(req.params.id, who, now()) };
   });
-  app.post<{ Params: { id: string }; Body: { name: string; lang?: string; kind?: string; cards: Record<string, unknown>[] } }>(
+  app.post<{ Params: { id: string }; Body: { decks: string[]; for: string[] | null } }>(
+    "/api/rooms/:id/decks/access",
+    { schema: body({ decks: { type: "array", minItems: 1, maxItems: 100, items: str(1, 64) }, for: audience }, ["decks", "for"]) },
+    async (req) => {
+      const { who } = inRoom(req, req.params.id);
+      shared.setAccess(req.params.id, req.body.decks, req.body.for, who);
+      return { ok: true };
+    },
+  );
+  app.post<{ Params: { id: string }; Body: { name: string; lang?: string; kind?: string; cards: Record<string, unknown>[]; for?: string[] | null } }>(
     "/api/rooms/:id/decks",
     {
       bodyLimit: 8 * 1024 * 1024,
       config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
-      schema: body({ name: str(1, 200), lang: str(0, 20), kind: str(0, 20), cards: { type: "array", minItems: 1, maxItems: MAX_CARDS, items: cardSchema } }, ["name", "cards"]),
+      schema: body({ name: str(1, 200), lang: str(0, 20), kind: str(0, 20), cards: { type: "array", minItems: 1, maxItems: MAX_CARDS, items: cardSchema }, for: audience }, ["name", "cards"]),
     },
     async (req) => {
-      const { v } = inRoom(req, req.params.id, true);
+      const { v, manage } = inRoom(req, req.params.id, true);
+      if (req.body.for && !manage) throw new HttpError(403, "Выбирать, кому видна тема, может только админ комнаты");
       return shared.add(req.params.id, v.id, req.body, now());
     },
   );
   app.get<{ Params: { id: string; deck: string } }>("/api/rooms/:id/decks/:deck", async (req) => {
-    const { v } = inRoom(req, req.params.id);
-    return shared.view(req.params.id, req.params.deck, v.id, now());
+    const { who } = inRoom(req, req.params.id);
+    return shared.view(req.params.id, req.params.deck, who, now());
   });
   app.get<{ Params: { id: string; deck: string } }>("/api/rooms/:id/decks/:deck/changes", async (req) => {
-    inRoom(req, req.params.id);
-    return shared.changes(req.params.id, req.params.deck, now());
+    const { who } = inRoom(req, req.params.id);
+    return shared.changes(req.params.id, req.params.deck, who, now());
   });
   app.post<{ Params: { id: string; deck: string } }>("/api/rooms/:id/decks/:deck/delete", async (req) => {
-    const { v, manage } = inRoom(req, req.params.id);
-    shared.remove(req.params.id, req.params.deck, v.id, manage);
+    const { who } = inRoom(req, req.params.id);
+    shared.remove(req.params.id, req.params.deck, who);
     return { ok: true };
   });
   app.post<{ Params: { id: string; deck: string }; Body: { action: "add" | "edit" | "delete"; cardId?: string; card?: Record<string, unknown> } }>(
@@ -704,21 +716,21 @@ export async function buildApp(cfg: Config, db: DB, opts: AppOptions = {}) {
       schema: body({ action: { type: "string", enum: ["add", "edit", "delete"] }, cardId: str(1, 64), card: cardSchema }, ["action"]),
     },
     async (req) => {
-      const { v, room } = inRoom(req, req.params.id, true);
-      return shared.propose(req.params.id, req.params.deck, { id: v.id, isRoomAdmin: room.owner_id === v.id }, req.body, now());
+      const { who, room } = inRoom(req, req.params.id, true);
+      return shared.propose(req.params.id, req.params.deck, { ...who, isRoomAdmin: room.owner_id === who.id }, req.body, now());
     },
   );
   app.post<{ Params: { id: string; pid: string }; Body: { yes: boolean } }>(
     "/api/rooms/:id/proposals/:pid/vote",
     { schema: body({ yes: { type: "boolean" } }, ["yes"]) },
     async (req) => {
-      const { v } = inRoom(req, req.params.id, true);
-      return shared.vote(req.params.id, Number(req.params.pid), v.id, req.body.yes, now());
+      const { who } = inRoom(req, req.params.id, true);
+      return shared.vote(req.params.id, Number(req.params.pid), who, req.body.yes, now());
     },
   );
   app.post<{ Params: { id: string; pid: string } }>("/api/rooms/:id/proposals/:pid/withdraw", async (req) => {
-    const { v } = inRoom(req, req.params.id, true);
-    shared.withdraw(req.params.id, Number(req.params.pid), v.id, now());
+    const { who } = inRoom(req, req.params.id, true);
+    shared.withdraw(req.params.id, Number(req.params.pid), who, now());
     return { ok: true };
   });
 

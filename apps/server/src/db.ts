@@ -161,6 +161,16 @@ const MIGRATIONS: string[] = [
     yes INTEGER NOT NULL,
     PRIMARY KEY (proposal_id, user_id)
   );`,
+  // v10: a shared deck can be open to chosen members only; leaving the room takes the access away
+  `ALTER TABLE room_decks ADD COLUMN restricted INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE room_deck_access (
+    deck_id TEXT NOT NULL REFERENCES room_decks(id) ON DELETE CASCADE,
+    room_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    PRIMARY KEY (deck_id, user_id),
+    FOREIGN KEY (room_id, user_id) REFERENCES room_members(room_id, user_id) ON DELETE CASCADE
+  );
+  CREATE INDEX room_deck_access_member ON room_deck_access(room_id, user_id);`,
 ];
 
 export type DB = DatabaseSync;

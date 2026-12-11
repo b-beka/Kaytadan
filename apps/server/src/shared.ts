@@ -55,7 +55,9 @@ export function cleanCard(c: Record<string, unknown>): SharedCard | null {
   return out.word ? (out as SharedCard) : null;
 }
 
-interface DeckRow { id: string; room_id: string; name: string; lang: string | null; kind: string | null; added_by: string | null; rev: number; created_at: number }
+interface DeckRow { id: string; room_id: string; name: string; lang: string | null; kind: string | null; added_by: string | null; rev: number; created_at: number; restricted: number }
+/** Who is asking; "manage" is the room admin or the server admin, who see every deck. */
+export interface Asker { id: string; manage: boolean }
 interface ProposalRow {
   id: number; deck_id: string; author_id: string | null; by_admin: number; action: Action; card_id: string | null;
   data: string | null; status: Status; created_at: number; decided_at: number | null;
@@ -63,7 +65,7 @@ interface ProposalRow {
 
 export function makeShared(db: DB) {
   const q = {
-    decks: db.prepare(`SELECT d.id, d.name, d.lang, d.kind, d.rev, d.created_at, d.added_by, u.login AS added_login,
+    decks: db.prepare(`SELECT d.id, d.name, d.lang, d.kind, d.rev, d.created_at, d.added_by, d.restricted, u.login AS added_login,
         (SELECT COUNT(*) FROM room_cards c WHERE c.deck_id = d.id AND c.deleted = 0) AS cards,
         (SELECT COUNT(*) FROM room_proposals p WHERE p.deck_id = d.id AND p.status = 'open') AS open
       FROM room_decks d LEFT JOIN users u ON u.id = d.added_by WHERE d.room_id = ? ORDER BY d.created_at DESC`),
@@ -95,16 +97,40 @@ export function makeShared(db: DB) {
     vote: db.prepare("INSERT INTO room_votes (proposal_id, user_id, yes) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET yes = excluded.yes"),
     tally: db.prepare("SELECT COALESCE(SUM(yes), 0) AS yes, COUNT(*) - COALESCE(SUM(yes), 0) AS no FROM room_votes WHERE proposal_id = ?"),
     myVote: db.prepare("SELECT yes FROM room_votes WHERE proposal_id = ? AND user_id = ?"),
-    members: db.prepare("SELECT COUNT(*) AS n FROM room_members WHERE room_id = ?"),
+    /** the people a deck is for: everyone in the room, or the chosen ones with the room admin and whoever added it */
+    audience: db.prepare(`SELECT COUNT(*) AS n FROM room_members m JOIN room_decks d ON d.room_id = m.room_id JOIN rooms r ON r.id = d.room_id
+      WHERE d.id = ? AND (d.restricted = 0 OR m.user_id = r.owner_id OR m.user_id = d.added_by
+        OR EXISTS (SELECT 1 FROM room_deck_access a WHERE a.deck_id = d.id AND a.user_id = m.user_id))`),
+    hasAccess: db.prepare("SELECT 1 FROM room_deck_access WHERE deck_id = ? AND user_id = ?"),
+    accessOfRoom: db.prepare("SELECT a.deck_id, a.user_id FROM room_deck_access a JOIN room_decks d ON d.id = a.deck_id WHERE d.room_id = ?"),
+    accessOf: db.prepare("SELECT user_id FROM room_deck_access WHERE deck_id = ?"),
+    setRestricted: db.prepare("UPDATE room_decks SET restricted = ? WHERE id = ?"),
+    clearAccess: db.prepare("DELETE FROM room_deck_access WHERE deck_id = ?"),
+    /** only people who are in the room right now */
+    grant: db.prepare("INSERT OR IGNORE INTO room_deck_access (deck_id, room_id, user_id) SELECT ?, room_id, user_id FROM room_members WHERE room_id = ? AND user_id = ?"),
   };
 
-  const deckOf = (roomId: string, deckId: string) => {
+  const sees = (d: Pick<DeckRow, "id" | "restricted" | "added_by">, v: Asker) =>
+    v.manage || !d.restricted || d.added_by === v.id || !!q.hasAccess.get(d.id, v.id);
+  /** A deck the person may not see answers the same as one that doesn't exist. */
+  const deckOf = (roomId: string, deckId: string, v: Asker) => {
     const d = q.deck.get(deckId, roomId) as DeckRow | undefined;
-    if (!d) throw new SharedError(404, "Тема не найдена");
+    if (!d || !sees(d, v)) throw new SharedError(404, "Тема не найдена");
     return d;
   };
+  const proposalOf = (roomId: string, pid: number, v: Asker) => {
+    const p = q.proposal.get(pid, roomId) as unknown as ProposalRow | undefined;
+    if (!p || !sees(q.deck.get(p.deck_id, roomId) as unknown as DeckRow, v)) throw new SharedError(404, "Голосование не найдено");
+    return p;
+  };
+  /** null = everyone in the room */
+  const setAudience = (roomId: string, deckId: string, members: string[] | null) => {
+    q.setRestricted.run(members ? 1 : 0, deckId);
+    q.clearAccess.run(deckId);
+    for (const id of members ?? []) q.grant.run(deckId, roomId, id);
+  };
   const tally = (pid: number) => q.tally.get(pid) as { yes: number; no: number };
-  const membersOf = (roomId: string) => (q.members.get(roomId) as { n: number }).n;
+  const audienceOf = (deckId: string) => (q.audience.get(deckId) as { n: number }).n;
 
   /** Carry out an accepted change; the deck's revision goes up so copies know there is something new. */
   function apply(p: ProposalRow) {
@@ -120,9 +146,9 @@ export function makeShared(db: DB) {
   function settle(roomId: string, now: number) {
     const open = q.openOfRoom.all(roomId) as unknown as ProposalRow[];
     if (!open.length) return;
-    const members = membersOf(roomId);
     tx(db, () => {
       for (const p of open) {
+        const members = audienceOf(p.deck_id);
         const t = tally(p.id);
         const status = decide({ ...t, members, byAdmin: !!p.by_admin, createdAt: p.created_at, now });
         if (status === "open") continue;
@@ -140,15 +166,22 @@ export function makeShared(db: DB) {
   return {
     settle,
 
-    list(roomId: string, now: number) {
+    list(roomId: string, v: Asker, now: number) {
       settle(roomId, now);
-      return (q.decks.all(roomId) as unknown as (DeckRow & { added_login: string | null; cards: number; open: number })[]).map((d) => ({
+      const chosen = new Map<string, string[]>();
+      if (v.manage)
+        for (const a of q.accessOfRoom.all(roomId) as unknown as { deck_id: string; user_id: string }[])
+          chosen.set(a.deck_id, [...(chosen.get(a.deck_id) ?? []), a.user_id]);
+      const rows = q.decks.all(roomId) as unknown as (DeckRow & { added_login: string | null; cards: number; open: number })[];
+      return rows.filter((d) => sees(d, v)).map((d) => ({
         id: d.id, name: d.name, lang: d.lang, kind: d.kind, rev: d.rev, cards: d.cards, open: d.open,
         addedBy: d.added_login, addedById: d.added_by, createdAt: d.created_at,
+        // who it is for is the room admin's business; null = everyone
+        ...(v.manage ? { for: d.restricted ? (chosen.get(d.id) ?? []) : null } : {}),
       }));
     },
 
-    add(roomId: string, userId: string, deck: { name: string; lang?: string; kind?: string; cards: Record<string, unknown>[] }, now: number) {
+    add(roomId: string, userId: string, deck: { name: string; lang?: string; kind?: string; cards: Record<string, unknown>[]; for?: string[] | null }, now: number) {
       if ((q.deckCount.get(roomId) as { n: number }).n >= MAX_DECKS) throw new SharedError(409, `В комнате уже ${MAX_DECKS} тем`);
       const cards = deck.cards.map(cleanCard).filter((c): c is SharedCard => !!c);
       if (!cards.length) throw new SharedError(400, "В теме нет карточек");
@@ -157,25 +190,37 @@ export function makeShared(db: DB) {
       tx(db, () => {
         q.insertDeck.run(id, roomId, deck.name.trim().slice(0, 200), deck.lang ?? null, deck.kind === "subject" ? "subject" : null, userId, now);
         cards.forEach((c, i) => q.insertCard.run(randomUUID(), id, JSON.stringify(c), 1, i + 1));
+        if (deck.for) setAudience(roomId, id, deck.for);
       });
       return { id };
     },
 
+    /** The same people for one or several decks at once; replaces what was chosen before. */
+    setAccess(roomId: string, deckIds: string[], members: string[] | null, v: Asker) {
+      if (!v.manage) throw new SharedError(403, "Выбирать, кому видна тема, может только админ комнаты");
+      tx(db, () => {
+        for (const id of new Set(deckIds)) {
+          deckOf(roomId, id, v);
+          setAudience(roomId, id, members);
+        }
+      });
+    },
+
     /** Removing a whole deck is not voted on: the person who added it or the room admin does it. */
-    remove(roomId: string, deckId: string, userId: string, manage: boolean) {
-      const d = deckOf(roomId, deckId);
-      if (d.added_by !== userId && !manage) throw new SharedError(403, "Убрать тему может тот, кто её добавил, или админ комнаты");
+    remove(roomId: string, deckId: string, v: Asker) {
+      const d = deckOf(roomId, deckId, v);
+      if (d.added_by !== v.id && !v.manage) throw new SharedError(403, "Убрать тему может тот, кто её добавил, или админ комнаты");
       q.removeDeck.run(deckId);
     },
 
-    view(roomId: string, deckId: string, userId: string, now: number) {
+    view(roomId: string, deckId: string, v: Asker, now: number) {
       settle(roomId, now);
-      const d = deckOf(roomId, deckId);
+      const d = deckOf(roomId, deckId, v);
       const cards = (q.cards.all(deckId) as unknown as { id: string; data: string }[]).map((c) => ({ id: c.id, ...(JSON.parse(c.data) as SharedCard) }));
-      const members = membersOf(roomId);
+      const members = audienceOf(deckId);
       const proposals = (q.proposals.all(deckId, now - 7 * 86_400_000) as unknown as (ProposalRow & { author: string | null })[]).map((p) => {
         const t = tally(p.id);
-        const mine = q.myVote.get(p.id, userId) as { yes: number } | undefined;
+        const mine = q.myVote.get(p.id, v.id) as { yes: number } | undefined;
         const before = p.card_id ? (q.card.get(p.card_id, deckId) as { data: string } | undefined) : undefined;
         return {
           id: p.id, action: p.action, cardId: p.card_id, status: p.status, author: p.author, authorId: p.author_id,
@@ -189,21 +234,22 @@ export function makeShared(db: DB) {
       return {
         id: d.id, name: d.name, lang: d.lang, kind: d.kind, rev: d.rev, addedById: d.added_by,
         members, cards, proposals,
+        ...(v.manage ? { for: d.restricted ? (q.accessOf.all(deckId) as unknown as { user_id: string }[]).map((a) => a.user_id) : null } : {}),
       };
     },
 
     /** Everything a copy needs to catch up: all cards with their state and the deck's revision. */
-    changes(roomId: string, deckId: string, now: number) {
+    changes(roomId: string, deckId: string, v: Asker, now: number) {
       settle(roomId, now);
-      const d = deckOf(roomId, deckId);
+      const d = deckOf(roomId, deckId, v);
       const cards = (q.allCards.all(deckId) as unknown as { id: string; data: string; rev: number; deleted: number }[]).map((c) => ({
         id: c.id, rev: c.rev, deleted: !!c.deleted, ...(JSON.parse(c.data) as SharedCard),
       }));
       return { id: d.id, name: d.name, lang: d.lang, kind: d.kind, rev: d.rev, cards };
     },
 
-    propose(roomId: string, deckId: string, author: { id: string; isRoomAdmin: boolean }, p: { action: Action; cardId?: string; card?: Record<string, unknown> }, now: number) {
-      deckOf(roomId, deckId);
+    propose(roomId: string, deckId: string, author: Asker & { isRoomAdmin: boolean }, p: { action: Action; cardId?: string; card?: Record<string, unknown> }, now: number) {
+      deckOf(roomId, deckId, author);
       if ((q.openCount.get(deckId) as { n: number }).n >= MAX_OPEN) throw new SharedError(429, "Слишком много открытых голосований в этой теме");
       let data: string | null = null;
       if (p.action !== "delete") {
@@ -227,19 +273,17 @@ export function makeShared(db: DB) {
       return { id, status: (q.proposal.get(id, roomId) as unknown as ProposalRow).status };
     },
 
-    vote(roomId: string, pid: number, userId: string, yes: boolean, now: number) {
-      const p = q.proposal.get(pid, roomId) as unknown as ProposalRow | undefined;
-      if (!p) throw new SharedError(404, "Голосование не найдено");
+    vote(roomId: string, pid: number, v: Asker, yes: boolean, now: number) {
+      const p = proposalOf(roomId, pid, v);
       if (p.status !== "open") throw new SharedError(409, "Голосование уже закончилось");
-      q.vote.run(pid, userId, yes ? 1 : 0);
+      q.vote.run(pid, v.id, yes ? 1 : 0);
       settle(roomId, now);
       return { status: (q.proposal.get(pid, roomId) as unknown as ProposalRow).status };
     },
 
-    withdraw(roomId: string, pid: number, userId: string, now: number) {
-      const p = q.proposal.get(pid, roomId) as unknown as ProposalRow | undefined;
-      if (!p) throw new SharedError(404, "Голосование не найдено");
-      if (p.author_id !== userId) throw new SharedError(403, "Отозвать может только автор");
+    withdraw(roomId: string, pid: number, v: Asker, now: number) {
+      const p = proposalOf(roomId, pid, v);
+      if (p.author_id !== v.id) throw new SharedError(403, "Отозвать может только автор");
       q.setStatus.run("withdrawn", now, pid);
     },
   };

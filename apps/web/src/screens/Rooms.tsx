@@ -131,6 +131,7 @@ function Room({ id, onBack, onStudy }: { id: string; onBack: () => void; onStudy
   const setPane = (p: Pane) => {
     sessionStorage.setItem(`kaytadan-room-pane:${id}`, p);
     setPaneState(p);
+    if (p === "decks" || p === "people") load(); // someone may have joined by the link meanwhile
   };
   const [settings, setSettings] = useState(false);
 

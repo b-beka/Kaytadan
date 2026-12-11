@@ -7,18 +7,19 @@ import { stamp } from "../lib/clock";
 import { useAccount } from "../lib/account";
 import { plural, useUi } from "../lib/ui";
 import { copyRoomDeck, shareable, updateCopy, type SharedCard } from "../lib/roomDecks";
+import { AccessSheet, AudiencePicker, audienceReady, audienceText, type Audience, type Person } from "../components/AccessSheet";
 import { Sheet } from "../components/Sheet";
 import { IconBack } from "../components/Icons";
 
-interface RoomLite { id: string; ownerId: string; member: boolean; manage: boolean }
-interface DeckItem { id: string; name: string; rev: number; cards: number; open: number; addedBy: string | null; addedById: string | null }
+interface RoomLite { id: string; ownerId: string; member: boolean; manage: boolean; members: Person[] }
+interface DeckItem { id: string; name: string; rev: number; cards: number; open: number; addedBy: string | null; addedById: string | null; for?: Audience }
 type Action = "add" | "edit" | "delete";
 interface Proposal {
   id: number; action: Action; cardId: string | null; status: "open" | "accepted" | "rejected" | "withdrawn";
   author: string | null; authorId: string | null; byAdmin: boolean; card: Omit<SharedCard, "id"> | null; current: Omit<SharedCard, "id"> | null;
   yes: number; no: number; myVote: "yes" | "no" | null; createdAt: number; endsAt: number; decidedAt: number | null;
 }
-interface DeckView { id: string; name: string; rev: number; addedById: string | null; members: number; cards: SharedCard[]; proposals: Proposal[] }
+interface DeckView { id: string; name: string; rev: number; addedById: string | null; members: number; cards: SharedCard[]; proposals: Proposal[]; for?: Audience }
 
 const failed = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 const KEY = "kaytadan-room-deck";
@@ -38,6 +39,7 @@ function DeckList({ room, onOpen }: { room: RoomLite; onOpen: (id: string) => vo
   const [decks, setDecks] = useState<DeckItem[] | null>(null);
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(false);
+  const [access, setAccess] = useState(false);
   const copies = useLiveQuery(() => db.decks.filter((d) => !d.deleted && d.source?.room === room.id).toArray(), [room.id]);
 
   const load = useCallback(() => {
@@ -48,6 +50,7 @@ function DeckList({ room, onOpen }: { room: RoomLite; onOpen: (id: string) => vo
   return (
     <section className="block-sec">
       {room.member && <button className="btn" onClick={() => setSharing(true)}>Поделиться своей темой</button>}
+      {room.manage && !!decks?.length && <button className="btn" onClick={() => setAccess(true)}>Кому видны темы</button>}
       {error && <p className="note" role="alert" style={{ color: "var(--again)" }}>{error}</p>}
       {decks && !decks.length && <p className="note">Общих тем пока нет. Поделитесь своей — участники смогут учить её и предлагать исправления.</p>}
       {!!decks?.length && (
@@ -60,6 +63,7 @@ function DeckList({ room, onOpen }: { room: RoomLite; onOpen: (id: string) => vo
                   <b>{d.name}</b>
                   <small>
                     {d.cards} {plural(d.cards, "карточка", "карточки", "карточек")} · от {d.addedBy ?? "удалённого аккаунта"}
+                    {room.manage && d.for && ` · ${audienceText(d.for)}`}
                     {copy && (copy.source!.rev < d.rev ? " · есть обновление" : " · у вас")}
                   </small>
                 </span>
@@ -73,17 +77,23 @@ function DeckList({ room, onOpen }: { room: RoomLite; onOpen: (id: string) => vo
         Исправления карточек принимаются голосованием 3 дня: нужно, чтобы «за» было больше половины проголосовавших
         (если предложил админ комнаты — больше 30%) и хотя бы 3 голоса. Если «за» больше половины всей комнаты, правка принимается сразу.
       </small>
-      <ShareSheet open={sharing} roomId={room.id} onClose={() => setSharing(false)} onDone={(id) => { setSharing(false); onOpen(id); }} />
+      <AccessSheet open={access} roomId={room.id} decks={decks ?? []} people={room.members} start={decks?.length === 1 ? [decks[0].id] : []} onClose={() => setAccess(false)} onSaved={load} />
+      <ShareSheet open={sharing} room={room} onClose={() => setSharing(false)} onDone={(id) => { setSharing(false); onOpen(id); }} />
     </section>
   );
 }
 
-function ShareSheet({ open, roomId, onClose, onDone }: { open: boolean; roomId: string; onClose: () => void; onDone: (id: string) => void }) {
+function ShareSheet({ open, room, onClose, onDone }: { open: boolean; room: RoomLite; onClose: () => void; onDone: (id: string) => void }) {
   const { toast } = useUi();
   const decks = useLiveQuery(() => db.decks.filter((d) => !d.deleted && !d.source).toArray(), []);
+  const roomId = room.id;
   const [pick, setPick] = useState("");
+  const [audience, setAudience] = useState<Audience>(null);
   const [busy, setBusy] = useState(false);
   const count = useLiveQuery(async () => (pick ? db.cards.where("deckId").equals(pick).filter((c) => !c.deleted).count() : 0), [pick]);
+  useEffect(() => {
+    if (open) setAudience(null);
+  }, [open]);
   useEffect(() => {
     if (open && decks?.length && !decks.some((d) => d.id === pick)) setPick(decks[0].id);
   }, [open, decks, pick]);
@@ -96,7 +106,7 @@ function ShareSheet({ open, roomId, onClose, onDone }: { open: boolean; roomId: 
       const cards = await db.cards.where("deckId").equals(deck.id).filter((c) => !c.deleted).sortBy("createdAt");
       if (!cards.length) throw new Error("В этой теме нет карточек");
       const r = await api<{ id: string }>(`/api/rooms/${roomId}/decks`, {
-        body: { name: deck.name, ...(deck.lang ? { lang: deck.lang } : {}), ...(deck.kind ? { kind: deck.kind } : {}), cards: cards.map(shareable) },
+        body: { name: deck.name, ...(deck.lang ? { lang: deck.lang } : {}), ...(deck.kind ? { kind: deck.kind } : {}), cards: cards.map(shareable), ...(audience ? { for: audience } : {}) },
       });
       // the person's own deck becomes their copy, so they keep their progress and get the room's changes
       try {
@@ -133,7 +143,8 @@ function ShareSheet({ open, roomId, onClose, onDone }: { open: boolean; roomId: 
               {count ?? 0} {plural(count ?? 0, "карточка", "карточки", "карточек")}. В комнату уйдут слова, переводы, примеры и заметки — без картинок, записей и вашего прогресса.
             </span>
           </div>
-          <button className="btn primary" disabled={busy || !count} onClick={share}>{busy ? "Отправляем…" : "Поделиться"}</button>
+          {room.manage && <AudiencePicker people={room.members} value={audience} onChange={setAudience} />}
+          <button className="btn primary" disabled={busy || !count || !audienceReady(audience)} onClick={share}>{busy ? "Отправляем…" : "Поделиться"}</button>
         </div>
       )}
     </Sheet>
@@ -155,6 +166,7 @@ function SharedDeck({ room, deckId, onBack, onStudy }: { room: RoomLite; deckId:
   const [busy, setBusy] = useState(false);
   const [edit, setEdit] = useState<SharedCard | "new" | null>(null);
   const [filter, setFilter] = useState("");
+  const [access, setAccess] = useState(false);
   const copy = useLiveQuery(() => db.decks.filter((d) => !d.deleted && d.source?.deck === deckId).first(), [deckId]);
 
   const load = useCallback(async () => {
@@ -222,8 +234,9 @@ function SharedDeck({ room, deckId, onBack, onStudy }: { room: RoomLite; deckId:
         <button className="icon-btn" onClick={onBack} aria-label="К темам комнаты"><IconBack /></button>
         <div className="t">
           <b>{deck.name}</b>
-          <small>{deck.cards.length} {plural(deck.cards.length, "карточка", "карточки", "карточек")}</small>
+          <small>{deck.cards.length} {plural(deck.cards.length, "карточка", "карточки", "карточек")}{room.manage && ` · ${audienceText(deck.for ?? null)}`}</small>
         </div>
+        {room.manage && <button className="link-btn" onClick={() => setAccess(true)}>Кому видно</button>}
       </div>
 
       <section className="block-sec">
@@ -288,6 +301,7 @@ function SharedDeck({ room, deckId, onBack, onStudy }: { room: RoomLite; deckId:
         </button>
       )}
 
+      <AccessSheet open={access} roomId={room.id} decks={[deck]} people={room.members} start={[deck.id]} onClose={() => setAccess(false)} onSaved={load} />
       <CardSheet
         card={edit}
         onClose={() => setEdit(null)}

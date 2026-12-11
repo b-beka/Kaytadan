@@ -891,6 +891,68 @@ describe("shared decks and votes", () => {
   });
 });
 
+describe("topics for chosen people in a room", () => {
+  it("only the chosen members see a topic, and leaving the room takes the access away", async () => {
+    const a = await admin();
+    const room = (await post("/api/rooms", { name: "Group" }, a)).json().id as string;
+    const code = (await get(`/api/rooms/${room}`, a)).json().code as string;
+    const join = async (login: string) => sessionOf(await post("/api/auth/register", { login, password: "correct-horse", room: code }));
+    const b = await join("dana");
+    const c = await join("timur");
+    const idOf = async (login: string) => (await get(`/api/rooms/${room}`, a)).json().members.find((m: { login: string }) => m.login === login).id as string;
+    const [dana, timur] = [await idOf("dana"), await idOf("timur")];
+    const share = async (name: string, extra = {}, who = a) =>
+      post(`/api/rooms/${room}/decks`, { name, kind: "subject", cards: [{ word: "Q", translation: "A", wrong: "B\nC" }, { word: "Q2", translation: "A2" }], ...extra }, who);
+    const names = async (who: string) => (await get(`/api/rooms/${room}/decks`, who)).json().decks.map((d: { name: string }) => d.name).sort();
+
+    const eng = (await share("English", { for: [dana] })).json().id as string;
+    const ped = (await share("Pedagogy")).json().id as string;
+    const inc = (await share("Inclusion")).json().id as string;
+    // a topic with its own wrong options can be shared
+    expect((await get(`/api/rooms/${room}/decks/${eng}`, b)).json().cards[0].wrong).toBe("B\nC");
+    expect(await names(b)).toEqual(["English", "Inclusion", "Pedagogy"]);
+    expect(await names(c)).toEqual(["Inclusion", "Pedagogy"]);
+
+    // several topics and people at once; an unknown person is skipped
+    const access = (decks: string[], people: string[] | null, who = a) => post(`/api/rooms/${room}/decks/access`, { decks, for: people }, who);
+    expect((await access([ped, inc], [timur, "nobody"])).statusCode).toBe(200);
+    expect(await names(a)).toEqual(["English", "Inclusion", "Pedagogy"]);
+    expect(await names(b)).toEqual(["English"]);
+    expect(await names(c)).toEqual(["Inclusion", "Pedagogy"]);
+    const list = (await get(`/api/rooms/${room}/decks`, a)).json().decks as { id: string; for: string[] | null }[];
+    expect(list.find((d) => d.id === ped)!.for).toEqual([timur]);
+    expect((await get(`/api/rooms/${room}/decks`, c)).json().decks[0]).not.toHaveProperty("for");
+
+    // a hidden topic can't be reached by its address either
+    const prop = (await post(`/api/rooms/${room}/decks/${ped}/proposals`, { action: "add", card: { word: "Q3" } }, c)).json();
+    expect(prop.status).toBe("open");
+    // the topic is for two people (timur and the room admin), so the vote counts two, not three
+    expect((await get(`/api/rooms/${room}/decks/${ped}`, c)).json().members).toBe(2);
+    expect((await get(`/api/rooms/${room}/decks/${ped}`, b)).statusCode).toBe(404);
+    expect((await get(`/api/rooms/${room}/decks/${ped}/changes`, b)).statusCode).toBe(404);
+    expect((await post(`/api/rooms/${room}/decks/${ped}/proposals`, { action: "add", card: { word: "Z" } }, b)).statusCode).toBe(404);
+    expect((await post(`/api/rooms/${room}/proposals/${prop.id}/vote`, { yes: true }, b)).statusCode).toBe(404);
+
+    // only the room admin decides; a bad topic changes nothing
+    expect((await access([ped], null, c)).statusCode).toBe(403);
+    expect((await share("Mine", { for: [timur] }, c)).statusCode).toBe(403);
+    expect((await access([ped, "missing"], null)).statusCode).toBe(404);
+    expect(await names(b)).toEqual(["English"]);
+
+    // the one who added a topic keeps seeing it
+    const own = (await share("Dana's", {}, b)).json().id as string;
+    await access([own], [timur]);
+    expect(await names(b)).toEqual(["Dana's", "English"]);
+
+    // removed from the room and back by the link: the old access doesn't return
+    await post(`/api/rooms/${room}/kick`, { id: timur }, a);
+    await post("/api/rooms/join", { code }, c);
+    expect(await names(c)).toEqual([]);
+    expect((await access([ped, inc], null)).statusCode).toBe(200);
+    expect(await names(c)).toEqual(["Inclusion", "Pedagogy"]);
+  });
+});
+
 describe("meaning check of typed answers", () => {
   it("needs an account, checks the input and answers with the AI's verdict", async () => {
     await app.close();
