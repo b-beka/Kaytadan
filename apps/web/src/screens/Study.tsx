@@ -81,6 +81,10 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
   const [settings, setSettings] = useState(false);
   const [round, setRound] = useState(() => Math.random());
   const session = useRef<{ key: string; ids: string[] } | null>(null);
+  // the card on screen ("id:reps") stays until it is answered, even if the queue is reordered meanwhile
+  const pin = useRef<string | null>(null);
+  // after "undo" the card brought back is shown as soon as the database gives it back
+  const prefer = useRef<string | null>(null);
   const all = scope === "all";
   const group = scopeGroup(scope);
   const inScope = decksInScope(scope, decks);
@@ -127,7 +131,12 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
   const queue = seed === undefined ? planned : shuffleQueue(planned, seed);
   useUsage(queue, inScope);
   if (gone) return null;
-  const current = queue[0];
+  // the queue is rebuilt every 15 s and on every database change (sync, dictionary data, a card coming back
+  // after "again"), so its first card may change while you are typing; keep showing the open one
+  const keyOf = (c: Card) => `${c.id}:${c.reps}`;
+  const current = queue.find((c) => keyOf(c) === prefer.current) ?? queue.find((c) => keyOf(c) === pin.current) ?? queue[0];
+  if (current && keyOf(current) === prefer.current) prefer.current = null;
+  pin.current = current ? keyOf(current) : null;
   // a course card is shown in the chosen language; answers still go to the card itself
   const shown = current && inLang(current, prefs.courseLang);
   const course = !!cards?.some((c) => c.lesson && !c.deleted);
@@ -149,6 +158,8 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
   const undo = async (u?: AnswerUndo) => {
     const target = u ?? undos[undos.length - 1];
     if (!target) return;
+    // the card brought back is shown, not the one that was open
+    prefer.current = keyOf(target.before);
     await undoAnswer(target);
     setUndos((s) => s.filter((x) => x !== target));
     setNow(Date.now());
@@ -156,6 +167,8 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
   };
   const onAnswer = async (card: Card, g: Grade) => {
     const minutes = preview(card, Date.now(), prefs.algorithm)[g];
+    pin.current = null;
+    prefer.current = null;
     const u = await answer(card, g, prefs.algorithm);
     setUndos((s) => [...s, u]);
     setNow(Date.now());
