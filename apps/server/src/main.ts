@@ -27,6 +27,15 @@ const timers = [
     const r = (app as unknown as { collectMediaGarbage: (t: number) => { forgotten: number; deleted: number } }).collectMediaGarbage(Date.now());
     if (r.forgotten || r.deleted) app.log.info(`media cleanup: ${r.forgotten} unused, ${r.deleted} files removed`);
   }, 24 * 3_600_000),
+  // a long gap between ticks means the laptop slept; the log line helps to tell sleep from a hang
+  (() => {
+    let last = Date.now();
+    return setInterval(() => {
+      const now = Date.now();
+      if (now - last > 120_000) app.log.info(`woke up: the computer slept about ${Math.round((now - last) / 60_000)} min`);
+      last = now;
+    }, 30_000);
+  })(),
 ];
 
 if (!fs.existsSync(path.join(cfg.webDir, "index.html"))) {
