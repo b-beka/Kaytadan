@@ -12,7 +12,7 @@ function Write-Log($msg) {
   Add-Content -Path $Log -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $msg" -Encoding UTF8
 }
 function Test-Server {
-  try { (Invoke-WebRequest $Health -UseBasicParsing -TimeoutSec 10).StatusCode -eq 200 } catch { $false }
+  try { (Invoke-WebRequest $Health -UseBasicParsing -TimeoutSec 20).StatusCode -eq 200 } catch { $false }
 }
 function Get-ServerNode {
   Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
@@ -30,9 +30,12 @@ try {
   $young = $node | Where-Object { $_.CreationDate -gt (Get-Date).AddMinutes(-2) }
   if ($young) { exit 0 }
 
-  # second chance: right after waking up the network may need a few seconds
-  Start-Sleep 15
-  if (Test-Server) { exit 0 }
+  # more chances: when memory runs low Windows moves the server to disk and it answers
+  # only after a minute or so; it recovers by itself, so restart only after ~2.5 minutes of silence
+  for ($k = 0; $k -lt 3; $k++) {
+    Start-Sleep 30
+    if (Test-Server) { exit 0 }
+  }
 
   Write-Log "server does not answer (processes: $($node.Count)) - restarting"
   Stop-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
