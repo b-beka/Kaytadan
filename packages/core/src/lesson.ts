@@ -40,9 +40,15 @@ export function isLesson(v: unknown): v is Lesson {
   return true;
 }
 
+/** Does the card have a Russian version that differs from the card itself? (A course in one language, e.g. Kazakh, has none.) */
+export function translated(card: Pick<Card, "word" | "translation"> & { lesson?: Lesson }): boolean {
+  const ru = card.lesson?.ru;
+  return !!ru && ((!!ru.word && ru.word !== card.word) || (!!ru.translation && ru.translation !== card.translation));
+}
+
 /** The card as it is shown in the chosen language: a Russian question and answer instead of the English ones. */
 export function inLang<T extends Pick<Card, "word" | "translation"> & { lesson?: Lesson }>(card: T, lang: CourseLang): T {
-  if (lang !== "ru" || !card.lesson?.ru) return card;
+  if (lang !== "ru" || !card.lesson?.ru || !translated(card)) return card;
   return { ...card, word: card.lesson.ru.word || card.word, translation: card.lesson.ru.translation || card.translation };
 }
 

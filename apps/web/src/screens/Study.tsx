@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { cardSentences, formatInterval, inLang, mixedQueue, pickSession, preview, shuffleQueue, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
+import { cardSentences, formatInterval, inLang, translated, mixedQueue, pickSession, preview, shuffleQueue, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
 import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
 import { decksInScope, grouped, groupScope, scopeGroup } from "../lib/groups";
 import { isLong, playWord, plural, useUi } from "../lib/ui";
@@ -139,7 +139,7 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
   pin.current = current ? keyOf(current) : null;
   // a course card is shown in the chosen language; answers still go to the card itself
   const shown = current && inLang(current, prefs.courseLang);
-  const course = !!cards?.some((c) => c.lesson && !c.deleted);
+  const course = !!cards?.some((c) => !c.deleted && translated(c));
   const deck = inScope.find((d) => d.id === current?.deckId) ?? inScope[0];
   // a course card in Russian is read with a Russian voice
   const lang = shown !== current ? "ru-RU" : (deck.lang ?? prefs.speechLang);

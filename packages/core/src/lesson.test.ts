@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkNumber, inLang, isLesson, isValidRecord, makeCard, mergeCard, parseNumber, tickets, type Lesson } from "./index.ts";
+import { checkNumber, inLang, isLesson, isValidRecord, makeCard, mergeCard, parseNumber, tickets, translated, type Lesson } from "./index.ts";
 
 const lesson: Lesson = {
   ticket: 4, n: 3,
@@ -26,6 +26,11 @@ describe("course lessons", () => {
     expect(inLang(card, "ru").word).toBe("Найдите корень");
     expect(inLang(card, "en").word).toBe("Find the root");
     expect(inLang({ word: "a", translation: "b" }, "ru").word).toBe("a");
+    // a course in one language (Kazakh): the "Russian" version is the same text, nothing to switch
+    const kk = { word: "Сұрақ", translation: "Жауап", lesson: { ticket: 1, n: 1, ru: { word: "Сұрақ", translation: "Жауап" } } };
+    expect(translated(kk)).toBe(false);
+    expect(inLang(kk, "ru")).toBe(kk);
+    expect(translated(card)).toBe(true);
     expect(isLesson(lesson)).toBe(true);
     expect(isLesson({ ...lesson, practice: { ...lesson.practice, fields: [{ label: "x", answer: 1, tol: 0 }] } })).toBe(false);
     expect(isValidRecord("card", card.id, card)).toBe(true);

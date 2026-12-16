@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { checkNumber, inLang, tickets, type Card, type CourseLang, type Lesson } from "@kaytadan/core";
+import { checkNumber, inLang, tickets, translated, type Card, type CourseLang, type Lesson } from "@kaytadan/core";
 import { answer, db } from "../lib/db";
 import { plural, useUi } from "../lib/ui";
 import { SubHead } from "../components/SubHead";
@@ -26,6 +26,8 @@ export function Course({ deckId, ticket, onTicket, onBack, onStudy }: {
     return pick(fresh.length ? fresh : open)?.ticket;
   };
   const lang = prefs.courseLang;
+  // a course in one language (e.g. Kazakh) has nothing to switch
+  const bilingual = list.some((t) => t.cards.some(translated));
 
   const current = ticket !== undefined ? list.find((t) => t.ticket === ticket) : undefined;
   if (current) {
@@ -34,13 +36,13 @@ export function Course({ deckId, ticket, onTicket, onBack, onStudy }: {
       if (n !== undefined) onTicket(n, "replace");
       window.scrollTo({ top: 0 });
     };
-    return <Ticket key={current.ticket} n={current.ticket} cards={current.cards} lang={lang} total={list.length} onBack={onBack} onNext={list.length > 1 ? goNext : undefined} />;
+    return <Ticket key={current.ticket} n={current.ticket} cards={current.cards} lang={lang} bilingual={bilingual} total={list.length} onBack={onBack} onNext={list.length > 1 ? goNext : undefined} />;
   }
 
   return (
     <>
       <SubHead title={deck.name} note={`Пройдено ${done} из ${list.length} ${plural(list.length, "билета", "билетов", "билетов")}`} onBack={onBack}>
-        <LangToggle />
+        {bilingual && <LangToggle />}
       </SubHead>
       <button className="btn primary topic-go" onClick={() => { const n = next(); if (n !== undefined) onTicket(n, "push"); }} disabled={!list.length}>
         Случайный билет
@@ -48,7 +50,7 @@ export function Course({ deckId, ticket, onTicket, onBack, onStudy }: {
       </button>
       <button className="btn topic-go" onClick={onStudy}>Повторять карточками</button>
       <p className="note" style={{ marginTop: 10 }}>
-        В каждом билете: ответы на вопросы, разбор задачи по шагам и похожая задача, чтобы решить самому. Язык меняется кнопкой EN / RU.
+        В каждом билете: ответы на вопросы, разбор задачи по шагам и похожая задача, чтобы решить самому.{bilingual && " Язык меняется кнопкой EN / RU."}
       </p>
       <div className="list-head"><span className="label">Билеты</span></div>
       <div className="list">
@@ -66,7 +68,7 @@ export function Course({ deckId, ticket, onTicket, onBack, onStudy }: {
   );
 }
 
-function Ticket({ n, cards, lang, total, onBack, onNext }: { n: number; cards: Card[]; lang: CourseLang; total: number; onBack: () => void; onNext?: () => void }) {
+function Ticket({ n, cards, lang, bilingual, total, onBack, onNext }: { n: number; cards: Card[]; lang: CourseLang; bilingual: boolean; total: number; onBack: () => void; onNext?: () => void }) {
   const { prefs, toast } = useUi();
   const done = passed(cards);
   const finish = async () => {
@@ -83,7 +85,7 @@ function Ticket({ n, cards, lang, total, onBack, onNext }: { n: number; cards: C
     <>
       <div ref={top} />
       <SubHead title={`Билет ${n}`} note={`из ${total}${done ? " · пройден" : ""}`} onBack={onBack}>
-        <LangToggle />
+        {bilingual && <LangToggle />}
       </SubHead>
       <div className="lesson">
         {cards.map((c) => (c.lesson!.practice || c.lesson!.example
