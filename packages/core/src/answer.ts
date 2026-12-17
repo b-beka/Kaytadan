@@ -2,12 +2,14 @@
 
 export type Verdict = "right" | "close" | "wrong";
 
-/** Case, "ё", punctuation, brackets and extra spaces do not matter when comparing answers. */
+/** Case, "ё", apostrophes, punctuation, brackets and extra spaces do not matter when comparing answers. */
 export function normalizeAnswer(s: string): string {
   return s
     .toLowerCase()
     .replace(/ё/g, "е")
     .replace(/\([^)]*\)/g, " ")
+    .replace(/['’ʼ‘`´]/g, "") // "I'm" = "Im", "don't" = "dont"
+
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }

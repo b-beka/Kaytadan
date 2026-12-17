@@ -7,6 +7,12 @@ describe("checkAnswer", () => {
     expect(checkAnswer("16 декабря 1991", "16 декабря 1991")).toBe("right");
   });
 
+  it("makes apostrophes and a trailing «...» optional", () => {
+    expect(checkAnswer("im quite keen on", "I'm quite keen on ...")).toBe("right");
+    expect(checkAnswer("I’m quite keen on", "I'm quite keen on ...")).toBe("right");
+    expect(checkAnswer("dont", "don't")).toBe("right");
+    expect(checkAnswer("don't", "dont")).toBe("right");
+  });
   it("accepts any listed variant", () => {
     expect(checkAnswer("здание", "дом, здание")).toBe("right");
     expect(checkAnswer("cope with", "to cope with")).toBe("right");
