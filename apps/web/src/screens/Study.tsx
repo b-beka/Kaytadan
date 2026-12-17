@@ -53,7 +53,7 @@ interface Props {
 }
 
 export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice, onSource }: Props) {
-  const { prefs, toast, haptic } = useUi();
+  const { prefs, haptic } = useUi();
   const [now, setNow] = useState(() => Date.now());
   const [undos, setUndos] = useState<AnswerUndo[]>([]);
   const [hint, setHint] = useState(() => {
@@ -166,13 +166,12 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
     haptic(8);
   };
   const onAnswer = async (card: Card, g: Grade) => {
-    const minutes = preview(card, Date.now(), prefs.algorithm)[g];
     pin.current = null;
     prefer.current = null;
     const u = await answer(card, g, prefs.algorithm);
     setUndos((s) => [...s, u]);
     setNow(Date.now());
-    toast(`${GRADES[g].n} — следующий показ через ${formatInterval(minutes)}`, { label: "Отменить", run: () => undo(u) });
+    // no toast after an answer: the undo button in the header (and Ctrl+Z) does the same without covering the input
   };
   // the "how to study" guide opens by itself only on the first visit; "?" brings it back
   const closeHint = () => {
