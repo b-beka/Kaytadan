@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeCard, mixedQueue, pickSession, shuffleQueue, startOfDay, type Card } from "./index.ts";
+import { groupSynonyms, makeCard, mixedQueue, pickSession, shuffleQueue, startOfDay, type Card } from "./index.ts";
 
 const now = startOfDay(Date.UTC(2026, 11, 12, 12)) + 12 * 3_600_000;
 const cards: Card[] = Array.from({ length: 60 }, (_, i) => ({ ...makeCard("d", { word: `w${i}`, translation: "t" }, now - 1000 + i), id: `c${i}` }));
@@ -35,5 +35,22 @@ describe("a study session of a chosen size", () => {
     expect(picked.some((c) => Number(c.id.slice(1)) >= 10)).toBe(true);
     const learn: Card = { ...cards[5], state: "learn", due: now - 1 };
     expect(shuffleQueue([...cards.slice(0, 5), learn], 0.3)[0].id).toBe("c5");
+  });
+});
+
+describe("synonyms together", () => {
+  const card = (id: string, word: string, translation: string): Card => ({ ...makeCard("d", { word, translation }, now), id });
+  it("pulls a synonym up right behind the first one and keeps the rest in order", () => {
+    const q = [
+      card("a", "have children", "завести детей"),
+      card("b", "house", "здание"),
+      card("c", "flat", "квартира"),
+      card("d", "start a family", "создать семью, завести детей"),
+      card("e", "building", "строение, здание"),
+    ];
+    expect(ids(groupSynonyms(q))).toEqual(["a", "d", "b", "e", "c"]);
+  });
+  it("leaves a queue without synonyms as it is", () => {
+    expect(ids(groupSynonyms(cards.slice(0, 5).map((c, i) => ({ ...c, translation: `перевод ${i}` }))))).toEqual(["c0", "c1", "c2", "c3", "c4"]);
   });
 });

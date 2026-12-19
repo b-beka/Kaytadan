@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { cardSentences, formatInterval, inLang, translated, mixedQueue, pickSession, preview, shuffleQueue, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
+import { cardSentences, formatInterval, groupSynonyms, inLang, translated, mixedQueue, pickSession, preview, shuffleQueue, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
 import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
 import { decksInScope, grouped, groupScope, scopeGroup } from "../lib/groups";
 import { isLong, playWord, plural, useUi } from "../lib/ui";
@@ -128,7 +128,8 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
   }
   const picked = size > 0 ? (session.current?.ids ?? []) : null;
   const planned = mixedQueue(topics, now, size ? Infinity : prefs.dailyNew, picked ? new Set(picked) : undefined);
-  const queue = seed === undefined ? planned : shuffleQueue(planned, seed);
+  const ordered = seed === undefined ? planned : shuffleQueue(planned, seed);
+  const queue = prefs.synonyms ? groupSynonyms(ordered) : ordered;
   useUsage(queue, inScope);
   if (gone) return null;
   // the queue is rebuilt every 15 s and on every database change (sync, dictionary data, a card coming back

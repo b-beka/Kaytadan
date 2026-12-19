@@ -157,6 +157,8 @@ export interface Prefs {
   meaningCheck: boolean;
   /** cards in one study session: 0 = today's plan, -1 = all that are left, otherwise the number */
   sessionSize: number;
+  /** synonyms (same meaning of the translation) come one after another */
+  synonyms: boolean;
   /** study cards in a mixed order */
   shuffle: boolean;
   /** language of course cards and lessons */
@@ -175,5 +177,6 @@ export const DEFAULT_PREFS: Prefs = {
   meaningCheck: true,
   sessionSize: 0,
   shuffle: false,
+  synonyms: true,
   courseLang: "en",
 };

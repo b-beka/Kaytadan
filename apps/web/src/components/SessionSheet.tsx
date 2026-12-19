@@ -44,6 +44,10 @@ export function SessionSheet({ open, course, onClose, onHelp }: { open: boolean;
           <Switch on={prefs.shuffle} label="Перемешивать" onChange={(v) => set({ shuffle: v })} />
         </div>
         <div className="set-row">
+          <span><b>Синонимы подряд</b><small>Слова с одинаковым переводом идут одно за другим</small></span>
+          <Switch on={prefs.synonyms} label="Синонимы подряд" onChange={(v) => set({ synonyms: v })} />
+        </div>
+        <div className="set-row">
           <span><b>Сначала ответ</b><small>Видите ответ или перевод, вспоминаете вопрос или слово</small></span>
           <Switch on={prefs.reverse} label="Сначала ответ" onChange={(v) => set({ reverse: v })} />
         </div>

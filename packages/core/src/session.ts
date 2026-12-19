@@ -1,4 +1,5 @@
 // How many cards one study session has and in which order they come.
+import { answerVariants } from "./answer.ts";
 import type { Card } from "./types.ts";
 
 /** 0 = today's plan, -1 = everything that is left in the topic, otherwise that many cards. */
@@ -25,4 +26,28 @@ export function pickSession(queue: Card[], size: number, seed?: number): Card[] 
   const fresh = queue.filter((c) => c.state === "new").sort(bySeed(seed));
   let k = 0;
   return queue.map((c) => (c.state === "new" ? fresh[k++] : c)).slice(0, size);
+}
+
+/** Meanings of a card's translation that tell synonyms apart from chance matches: whole variants of 4+ letters ("чем", "дом" are too common to tell). */
+function meanings(c: Card): string[] {
+  return c.translation ? answerVariants(c.translation).filter((v) => v.length >= 4) : [];
+}
+
+/**
+ * Synonyms (cards that share a meaning of their translation, e.g. "have children" and "start a family" — «завести детей»)
+ * come one right after another: each card keeps its place and pulls its synonyms from later in the queue up behind it.
+ */
+export function groupSynonyms(queue: Card[]): Card[] {
+  const byMeaning = new Map<string, number[]>();
+  queue.forEach((c, i) => meanings(c).forEach((m) => byMeaning.set(m, [...(byMeaning.get(m) ?? []), i])));
+  const used = new Set<number>();
+  const out: Card[] = [];
+  const take = (i: number) => {
+    if (used.has(i)) return;
+    used.add(i);
+    out.push(queue[i]);
+    for (const m of meanings(queue[i])) for (const j of byMeaning.get(m) ?? []) take(j);
+  };
+  queue.forEach((_, i) => take(i));
+  return out;
 }
