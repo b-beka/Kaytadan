@@ -35,8 +35,14 @@ export const parseUsage = (text: string | undefined): UsagePair[] =>
     })
     .filter((p) => p.s);
 
+/** At most this many sentences are shown on a card: two are enough to see how a word is used. */
+export const MAX_SENTENCES = 2;
+
 /** Sentences to show on a card. The plain example stays, unless it came from a dictionary and there are simple ones with a translation. */
 export function cardSentences(c: Pick<Card, "example" | "usage" | "fieldSource">): UsagePair[] {
+  return allSentences(c).slice(0, MAX_SENTENCES);
+}
+function allSentences(c: Pick<Card, "example" | "usage" | "fieldSource">): UsagePair[] {
   const pairs = parseUsage(c.usage);
   const ex = c.example?.trim();
   if (!ex || pairs.some((p) => p.s === one(ex)) || (pairs.length && c.fieldSource.example === "dict")) return pairs;
