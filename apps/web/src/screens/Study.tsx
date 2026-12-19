@@ -46,7 +46,7 @@ interface Props {
   onBack: () => void;
   onEdit: (card: Card) => void;
   onAdd: () => void;
-  /** open the practice modes; "cram" goes straight to "Повторить всё сейчас" */
+  /** open the practice modes; "cram" goes straight to "Выбывание" */
   onPractice: (mode?: "cram") => void;
   /** show the paragraph of the material the card was made from */
   onSource: (card: Card) => void;

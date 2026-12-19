@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
-  buildable, checkAnswer, learnAnswer, optionsFor, pairRounds, requeue, scramble, shuffle, trueFalseRound, wrongList,
+  buildable, checkAnswer, learnAnswer, optionsFor, pairRounds, scramble, shuffle, trueFalseRound, wrongList,
   type Deck, type LearnCard, type PracticeItem, type Verdict,
 } from "@kaytadan/core";
 import { db } from "../lib/db";
@@ -13,7 +13,7 @@ import { IconSpeak } from "./Icons";
 export type Mode = "cram" | "learn" | "pairs" | "truefalse" | "dictation" | "build";
 
 const MODES: { id: Mode; title: string; text: string; words?: boolean }[] = [
-  { id: "cram", title: "Повторить всё сейчас", text: "Все карточки темы без расписания. Что не вспомнили — вернётся, пока не вспомните всё." },
+  { id: "cram", title: "Выбывание", text: "Пройдите всю тему: что знаете — выбывает, что не знаете — идёт на следующий круг, пока не останется ни одной." },
   { id: "learn", title: "Заучивание", text: "Сначала узнайте ответ среди вариантов, потом напишите его сами." },
   { id: "pairs", title: "Подбор пар", text: "Соедините слова с переводами на время." },
   { id: "truefalse", title: "Верно или нет", text: "Быстро решайте, подходит ли перевод к слову." },
@@ -70,7 +70,7 @@ function Menu({ decks, defaultDeckId, startMode, onStart, onTest }: {
     if (count) pool = pool.slice(0, count);
     onStart({ mode, items: pool, lang });
   };
-  // "Повторить всё сейчас" from the study screen opens straight into the mode
+  // "Выбывание" from the study screen opens straight into the mode
   const auto = useRef(false);
   useEffect(() => {
     if (startMode && !auto.current && cards && items.length >= 2) {
@@ -185,33 +185,43 @@ function Head({ left, right }: { left: string; right?: string }) {
   );
 }
 
-/* ---------- Повторить всё сейчас ---------- */
+/* ---------- Выбывание: круг по всей теме, что знаете — выбывает, что нет — идёт в следующий круг ---------- */
 function Cram({ items, lang, onDone }: ModeProps) {
   const [queue, setQueue] = useState(items);
+  const [later, setLater] = useState<PracticeItem[]>([]);
+  const [round, setRound] = useState(1);
   const [flip, setFlip] = useState(false);
   const [missed, setMissed] = useState<Map<string, PracticeItem>>(new Map());
   const cur = queue[0];
   const know = (ok: boolean) => {
     const rest = queue.slice(1);
+    const nextLater = ok ? later : [...later, cur];
     const nextMissed = ok ? missed : new Map(missed).set(cur.id, cur);
     setFlip(false);
     if (!ok) setMissed(nextMissed);
-    const next = ok ? rest : requeue(rest, cur, 3);
-    if (!next.length) {
+    if (rest.length) {
+      setQueue(rest);
+      setLater(nextLater);
+    } else if (nextLater.length) {
+      // the round is over: only the cards you didn't know are left, in a new order
+      setQueue(shuffle(nextLater));
+      setLater([]);
+      setRound((r) => r + 1);
+    } else {
       const first = items.length - nextMissed.size;
       onDone({
-        title: "Все карточки пройдены",
+        title: "Все карточки выбыли",
         big: `${first} из ${items.length}`,
-        line: "вспомнили с первого раза",
+        line: round > 1 ? `знали сразу, остальные — за ${round} ${plural(round, "круг", "круга", "кругов")}` : "знали сразу",
         misses: [...nextMissed.values()].map((m) => ({ q: m.q, a: m.a })),
       });
-    } else setQueue(next);
+    }
   };
   useKeys({ " ": () => setFlip((f) => !f), ArrowLeft: () => flip && know(false), ArrowRight: () => flip && know(true) });
   if (!cur) return null;
   return (
     <div className="practice">
-      <Head left={`Осталось ${queue.length}`} right={`Не вспомнили: ${missed.size}`} />
+      <Head left={`Круг ${round} · осталось ${queue.length}`} right={`На следующий круг: ${later.length}`} />
       <button className="p-card" onClick={() => setFlip((f) => !f)} aria-label={flip ? "Скрыть ответ" : "Показать ответ"}>
         <span className={`p-word ${isLong(cur.q, 40) ? "long" : ""}`}>{cur.q}</span>
         {flip ? (
