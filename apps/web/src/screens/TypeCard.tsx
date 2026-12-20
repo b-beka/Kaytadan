@@ -26,10 +26,12 @@ interface Props {
   onAnswer: (g: Grade) => void;
   onEdit: () => void;
   onSource: () => void;
+  /** a repeat outside the schedule: no "next in …" times */
+  free?: boolean;
 }
 
 /** Study by typing: the app checks the answer and gives the grade itself. */
-export function TypeCard({ card, lang, reverse, subject, stateLabel, onAnswer, onEdit, onSource }: Props) {
+export function TypeCard({ card, lang, reverse, subject, stateLabel, onAnswer, onEdit, onSource, free }: Props) {
   const { prefs, haptic } = useUi();
   const { ask, expect } = typePair(card, reverse);
   const [given, setGiven] = useState("");
@@ -39,7 +41,7 @@ export function TypeCard({ card, lang, reverse, subject, stateLabel, onAnswer, o
   const [meaning, setMeaning] = useState<Meaning | null>(null);
   const ai = useMeaningCheck();
   const input = useRef<HTMLInputElement>(null);
-  const intervals = preview(card, Date.now(), prefs.algorithm);
+  const intervals = free ? [0, 0, 0, 0] : preview(card, Date.now(), prefs.algorithm);
 
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
@@ -112,7 +114,7 @@ export function TypeCard({ card, lang, reverse, subject, stateLabel, onAnswer, o
         />
         {verdict ? (
           <button type="submit" className={`btn ${RESULT[verdict].cls === "good" ? "primary" : ""}`}>
-            Дальше <small className="num">· через {formatInterval(intervals[grade])}</small>
+            Дальше {!free && <small className="num">· через {formatInterval(intervals[grade])}</small>}
           </button>
         ) : (
           <button type="submit" className="btn primary" disabled={checking}>{checking ? "Проверяю по смыслу…" : "Проверить"}</button>

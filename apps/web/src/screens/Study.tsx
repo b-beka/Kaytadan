@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { cardSentences, formatInterval, groupSynonyms, inLang, translated, mixedQueue, pickSession, preview, shuffleQueue, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
+import { cardSentences, formatInterval, groupSynonyms, inLang, translated, mixedQueue, pickSession, preview, shuffle, shuffleQueue, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
 import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
 import { decksInScope, grouped, groupScope, scopeGroup } from "../lib/groups";
 import { isLong, playWord, plural, useUi } from "../lib/ui";
@@ -80,6 +80,10 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
   };
   const [settings, setSettings] = useState(false);
   const [round, setRound] = useState(() => Math.random());
+  // "Пройти ещё раз": the topic once more outside the schedule; answers here don't change it
+  const [pass, setPass] = useState<Pass | null>(null);
+  const [passBack, setPassBack] = useState<Pass[]>([]);
+  const [passTurn, setPassTurn] = useState(0);
   const session = useRef<{ key: string; ids: string[] } | null>(null);
   // the card on screen ("id:reps") stays until it is answered, even if the queue is reordered meanwhile
   const pin = useRef<string | null>(null);
@@ -95,7 +99,10 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
     const t = window.setInterval(() => setNow(Date.now()), 15_000);
     return () => window.clearInterval(t);
   }, []);
-  useEffect(() => setUndos([]), [scope]);
+  useEffect(() => {
+    setUndos([]);
+    setPass(null);
+  }, [scope]);
 
   const cards = useLiveQuery(() => db.cards.where("deckId").anyOf(scopeKey.split(",")).toArray(), [scopeKey]);
   const today = useLiveQuery(() => {
@@ -135,9 +142,14 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
   // the queue is rebuilt every 15 s and on every database change (sync, dictionary data, a card coming back
   // after "again"), so its first card may change while you are typing; keep showing the open one
   const keyOf = (c: Card) => `${c.id}:${c.reps}`;
-  const current = queue.find((c) => keyOf(c) === prefer.current) ?? queue.find((c) => keyOf(c) === pin.current) ?? queue[0];
-  if (current && keyOf(current) === prefer.current) prefer.current = null;
-  pin.current = current ? keyOf(current) : null;
+  const byId = new Map((cards ?? []).map((c) => [c.id, c]));
+  const passQueue = pass ? pass.ids.map((id) => byId.get(id)).filter((c): c is Card => !!c && !c.deleted) : null;
+  const current = passQueue ? passQueue[0] : (queue.find((c) => keyOf(c) === prefer.current) ?? queue.find((c) => keyOf(c) === pin.current) ?? queue[0]);
+  if (!passQueue) {
+    if (current && keyOf(current) === prefer.current) prefer.current = null;
+    pin.current = current ? keyOf(current) : null;
+  }
+  const shownQueue = passQueue ?? queue;
   // a course card is shown in the chosen language; answers still go to the card itself
   const shown = current && inLang(current, prefs.courseLang);
   const course = !!cards?.some((c) => !c.deleted && translated(c));
@@ -145,18 +157,27 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
   // a course card in Russian is read with a Russian voice
   const lang = shown !== current ? "ru-RU" : (deck.lang ?? prefs.speechLang);
   const counts = { new: 0, learn: 0, rev: 0 };
-  queue.forEach((c) => counts[c.state]++);
-  // in a session of a chosen size only its own cards count
-  const doneToday = picked ? picked.length - queue.length : (today?.length ?? 0);
-  const progress = doneToday + queue.length ? doneToday / (doneToday + queue.length) : 0;
+  shownQueue.forEach((c) => counts[c.state]++);
+  // in a session of a chosen size only its own cards count; in a repeat, the cards of the repeat
+  const doneToday = pass && passQueue ? pass.total - passQueue.length : picked ? picked.length - queue.length : (today?.length ?? 0);
+  const progress = doneToday + shownQueue.length ? doneToday / (doneToday + shownQueue.length) : 0;
   const subject = deck.kind === "subject";
   const labels = subject ? SUBJECT_LABEL : STATE_LABEL;
   // in a mixed session the card says which topic it is from
-  const stateLabel = current ? (inScope.length > 1 ? `${labels[current.state]} · ${deck.name}` : labels[current.state]) : "";
+  const stateLabel = current ? `${pass ? "Повтор" : labels[current.state]}${inScope.length > 1 ? ` · ${deck.name}` : ""}` : "";
   // a card without an answer cannot be checked: it is shown as a normal flash card
   const typing = mode === "type" && !!current && !!typePair(current, prefs.reverse).expect;
 
   const undo = async (u?: AnswerUndo) => {
+    if (pass) {
+      const prev = passBack[passBack.length - 1];
+      if (!prev) return;
+      setPass(prev);
+      setPassBack((b) => b.slice(0, -1));
+      setPassTurn((t) => t + 1);
+      haptic(8);
+      return;
+    }
     const target = u ?? undos[undos.length - 1];
     if (!target) return;
     // the card brought back is shown, not the one that was open
@@ -167,12 +188,33 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
     haptic(8);
   };
   const onAnswer = async (card: Card, g: Grade) => {
+    if (pass) {
+      // "Снова" brings the card back at the end of this repeat, any other grade takes it out
+      const rest = pass.ids.filter((id) => id !== card.id);
+      setPassBack((b) => [...b, pass]);
+      setPass({ ...pass, ids: g === 0 ? [...rest, card.id] : rest, missed: g === 0 && !pass.missed.includes(card.id) ? [...pass.missed, card.id] : pass.missed });
+      setPassTurn((t) => t + 1);
+      return;
+    }
     pin.current = null;
     prefer.current = null;
     const u = await answer(card, g, prefs.algorithm);
     setUndos((s) => [...s, u]);
     setNow(Date.now());
     // no toast after an answer: the undo button in the header (and Ctrl+Z) does the same without covering the input
+  };
+  // the cards already met at least once (all of them if none yet), in the order of the settings
+  const startPass = () => {
+    const live = (cards ?? []).filter((c) => !c.deleted);
+    const met = live.filter((c) => c.state !== "new");
+    let list = met.length ? met : live;
+    list = prefs.shuffle ? shuffle(list) : [...list].sort((a, b) => a.createdAt - b.createdAt);
+    if (size > 0) list = list.slice(0, size);
+    if (prefs.synonyms) list = groupSynonyms(list);
+    if (!list.length) return;
+    setPass({ ids: list.map((c) => c.id), total: list.length, missed: [] });
+    setPassBack([]);
+    setPassTurn((t) => t + 1);
   };
   // the "how to study" guide opens by itself only on the first visit; "?" brings it back
   const closeHint = () => {
@@ -209,10 +251,10 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
             )}
           </select>
           </label>
-          <span className="num">{current ? `Сделано ${doneToday} из ${doneToday + queue.length}` : picked?.length ? `Сделано ${picked.length} из ${picked.length}` : "На сегодня всё"}</span>
+          <span className="num">{pass ? `Повтор: ${doneToday} из ${pass.total}` : current ? `Сделано ${doneToday} из ${doneToday + queue.length}` : picked?.length ? `Сделано ${picked.length} из ${picked.length}` : "На сегодня всё"}</span>
         </div>
         <div className="acts">
-          <button className="icon-btn" onClick={() => undo()} disabled={!undos.length} aria-label="Отменить последнюю оценку" title="Отменить (Ctrl+Z)">
+          <button className="icon-btn" onClick={() => undo()} disabled={pass ? !passBack.length : !undos.length} aria-label="Отменить последнюю оценку" title="Отменить (Ctrl+Z)">
             <IconUndo />
           </button>
           <button className="icon-btn" onClick={() => setSettings(true)} aria-label="Настройки занятия" title="Настройки занятия">
@@ -239,10 +281,11 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
 
       {current && typing ? (
         <TypeCard
-          key={current.id + ":" + current.reps}
+          key={pass ? `${current.id}:p${passTurn}` : current.id + ":" + current.reps}
           card={shown!}
           lang={lang}
           reverse={prefs.reverse}
+          free={!!pass}
           subject={subject}
           stateLabel={stateLabel}
           onAnswer={(g) => onAnswer(current, g)}
@@ -251,9 +294,10 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
         />
       ) : current ? (
         <StudyCard
-          key={current.id + ":" + current.reps}
+          key={pass ? `${current.id}:p${passTurn}` : current.id + ":" + current.reps}
           card={shown!}
-          ghosts={Math.min(2, queue.length - 1)}
+          free={!!pass}
+          ghosts={Math.min(2, shownQueue.length - 1)}
           lang={lang}
           reverse={prefs.reverse}
           autoAudio={prefs.autoAudio}
@@ -264,10 +308,12 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
           onEdit={() => onEdit(current)}
           onSource={() => onSource(current)}
         />
+      ) : pass ? (
+        <PassDone total={pass.total} missed={pass.missed.length} onAgain={startPass} onBack={() => setPass(null)} />
       ) : picked?.length ? (
-        <SessionDone size={picked.length} next={Math.min(size, mixedQueue(topics, now, Infinity).length)} onNext={() => setRound(Math.random())} onBack={onBack} />
+        <SessionDone size={picked.length} next={Math.min(size, mixedQueue(topics, now, Infinity).length)} onNext={() => setRound(Math.random())} onRepeat={startPass} onBack={onBack} />
       ) : cards && today ? (
-        <Finished cards={cards} today={today.length} correct={today.filter((r) => r.grade > 0).length} now={now} all={all} onAdd={onAdd} onBack={onBack} onPractice={onPractice} onMore={size === 0 ? () => setSettings(true) : undefined} />
+        <Finished cards={cards} today={today.length} correct={today.filter((r) => r.grade > 0).length} now={now} all={all} onAdd={onAdd} onBack={onBack} onPractice={onPractice} onRepeat={startPass} onMore={size === 0 ? () => setSettings(true) : undefined} />
       ) : (
         <div className="deckarea" />
       )}
@@ -295,7 +341,29 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
 }
 
 /** The chosen number of cards is done: take as many again or stop. */
-function SessionDone({ size, next, onNext, onBack }: { size: number; next: number; onNext: () => void; onBack: () => void }) {
+interface Pass {
+  /** cards still to go, the one shown first */
+  ids: string[];
+  total: number;
+  /** cards answered "Снова" at least once */
+  missed: string[];
+}
+
+/** A repeat outside the schedule is over. */
+function PassDone({ total, missed, onAgain, onBack }: { total: number; missed: number; onAgain: () => void; onBack: () => void }) {
+  return (
+    <div className="deckarea">
+      <div className="empty-state">
+        <h3>Повтор пройден</h3>
+        <p>{total} {plural(total, "карточка", "карточки", "карточек")}, с первого раза — {total - missed}. Расписание повторений не изменилось.</p>
+        <button className="btn primary" onClick={onBack}>Готово</button>
+        <button className="btn" onClick={onAgain}>Пройти ещё раз</button>
+      </div>
+    </div>
+  );
+}
+
+function SessionDone({ size, next, onNext, onRepeat, onBack }: { size: number; next: number; onNext: () => void; onRepeat: () => void; onBack: () => void }) {
   return (
     <div className="deckarea">
       <div className="empty-state">
@@ -303,13 +371,14 @@ function SessionDone({ size, next, onNext, onBack }: { size: number; next: numbe
         <p>{size} {plural(size, "карточка", "карточки", "карточек")} готово.{next ? " Можно продолжить или отдохнуть." : " Больше на сегодня карточек нет."}</p>
         {next > 0 && <button className="btn primary" onClick={onNext}>Ещё {next} {plural(next, "карточка", "карточки", "карточек")}</button>}
         <button className={`btn ${next ? "" : "primary"}`} onClick={onBack}>Закончить</button>
+        {!next && <button className="btn" onClick={onRepeat}>Пройти ещё раз</button>}
       </div>
     </div>
   );
 }
 
-function Finished({ cards, today, correct, now, all, onAdd, onBack, onPractice, onMore }: {
-  cards: Card[]; today: number; correct: number; now: number; all: boolean; onAdd: () => void; onBack: () => void; onPractice: (mode?: "cram") => void; /** pick another number of cards than the plan has */ onMore?: () => void;
+function Finished({ cards, today, correct, now, all, onAdd, onBack, onPractice, onRepeat, onMore }: {
+  cards: Card[]; today: number; correct: number; now: number; all: boolean; onAdd: () => void; onBack: () => void; onPractice: (mode?: "cram") => void; /** the topic once more, outside the schedule */ onRepeat: () => void; /** pick another number of cards than the plan has */ onMore?: () => void;
 }) {
   const live = cards.filter((c) => !c.deleted);
   const learning = live.filter((c) => c.state === "learn").sort((a, b) => a.due - b.due);
@@ -342,10 +411,11 @@ function Finished({ cards, today, correct, now, all, onAdd, onBack, onPractice, 
         ) : (
           <>
             <button className="btn primary" onClick={onBack}>Готово</button>
+            <button className="btn" onClick={onRepeat}>Пройти ещё раз</button>
             {fresh > 0 && onMore && <button className="btn" onClick={onMore}>Учить ещё</button>}
             {live.length >= 2 && (all
               ? <button className="btn" onClick={() => onPractice()}>Тренировки</button>
-              : <button className="btn" onClick={() => onPractice("cram")}>Повторить всё ещё раз</button>)}
+              : <button className="btn" onClick={() => onPractice("cram")}>Выбывание</button>)}
           </>
         )}
       </div>
@@ -369,9 +439,11 @@ interface CardProps {
   onUndo: () => void;
   onEdit: () => void;
   onSource: () => void;
+  /** a repeat outside the schedule: "Снова" brings the card back in this round, the rest drop out */
+  free?: boolean;
 }
 
-function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel, onAnswer, onUndo, onEdit, onSource }: CardProps) {
+function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel, onAnswer, onUndo, onEdit, onSource, free }: CardProps) {
   const { haptic } = useUi();
   const [flipped, setFlipped] = useState(false);
   const swipeRef = useRef<HTMLDivElement>(null);
@@ -382,7 +454,8 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel
   // a short explanation made together with the sentences belongs to the translation; own notes stay at the end
   const aiNote = !!card.note && card.fieldSource.note === "ai";
   const { prefs } = useUi();
-  const intervals = preview(card, Date.now(), prefs.algorithm);
+  // a repeat outside the schedule shows no "next in …" times, so they aren't worked out
+  const intervals = free ? [0, 0, 0, 0] : preview(card, Date.now(), prefs.algorithm);
 
   useEffect(() => {
     if (autoAudio) playWord(card.word, lang, card.audioUrl);
@@ -405,7 +478,7 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel
       faces.forEach((f) => (f.style.borderColor = ""));
       return;
     }
-    v.textContent = `${GRADES[g].n} · через ${formatInterval(intervals[g])}`;
+    v.textContent = free ? GRADES[g].n : `${GRADES[g].n} · через ${formatInterval(intervals[g])}`;
     v.style.color = `var(--${GRADES[g].k})`;
     v.style.opacity = String(strength);
     faces.forEach((f) => (f.style.borderColor = strength >= 1 ? `var(--${GRADES[g].k})` : ""));
@@ -584,9 +657,9 @@ function StudyCard({ card, ghosts, lang, reverse, autoAudio, subject, stateLabel
       </div>
       <div className="grades">
         {GRADES.map((x, i) => (
-          <button key={x.k} className={`btn ${x.k}`} onClick={() => flyOut(i as Grade)} aria-label={`${x.n}: снова через ${formatInterval(intervals[i])}`}>
+          <button key={x.k} className={`btn ${x.k}`} onClick={() => flyOut(i as Grade)} aria-label={free ? `${x.n}: ${i ? "убрать из повтора" : "ещё раз в этом повторе"}` : `${x.n}: снова через ${formatInterval(intervals[i])}`}>
             <b>{x.n}</b>
-            <small className="num">через {formatInterval(intervals[i])}</small>
+            <small className="num">{free ? (i ? "убрать" : "ещё раз") : `через ${formatInterval(intervals[i])}`}</small>
           </button>
         ))}
       </div>
