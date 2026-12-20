@@ -13,6 +13,13 @@ describe("checkAnswer", () => {
     expect(checkAnswer("dont", "don't")).toBe("right");
     expect(checkAnswer("don't", "dont")).toBe("right");
   });
+  it("doesn't count a Cyrillic look-alike letter or an invisible character as a typo", () => {
+    expect(checkAnswer("I quite fanсy", "I quite fancy …")).toBe("right"); // Cyrillic «с»
+    expect(checkAnswer("І quite fancy", "I quite fancy …")).toBe("right"); // Kazakh «І»
+    expect(checkAnswer("I quite fan\u200bcy", "I quite fancy …")).toBe("right");
+    expect(checkAnswer("сок", "сок")).toBe("right");
+    expect(checkAnswer("I quite fency", "I quite fancy …")).toBe("close");
+  });
   it("accepts any listed variant", () => {
     expect(checkAnswer("здание", "дом, здание")).toBe("right");
     expect(checkAnswer("cope with", "to cope with")).toBe("right");

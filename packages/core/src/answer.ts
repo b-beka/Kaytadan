@@ -9,7 +9,7 @@ export function normalizeAnswer(s: string): string {
     .replace(/ё/g, "е")
     .replace(/\([^)]*\)/g, " ")
     .replace(/['’ʼ‘`´]/g, "") // "I'm" = "Im", "don't" = "dont"
-
+    .replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, "") // invisible characters pasted along with text
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }
@@ -47,10 +47,14 @@ export function editDistance(a: string, b: string, max = Infinity): number {
 /** Typos forgiven: none in numbers and dates or very short words, one in short words, two in long ones. */
 const typosAllowed = (v: string) => (/\d/.test(v) || v.length <= 3 ? 0 : v.length <= 7 ? 1 : 2);
 
+/** Cyrillic letters that look like Latin ones: a word typed with the layout switched for one letter ("fanсy") still counts. */
+const LOOKALIKE: Record<string, string> = { а: "a", в: "b", е: "e", і: "i", ј: "j", к: "k", м: "m", н: "h", о: "o", р: "p", с: "c", т: "t", у: "y", х: "x", һ: "h", ѕ: "s" };
+const fold = (s: string) => s.replace(/[авеіјкмнорстухһѕ]/g, (ch) => LOOKALIKE[ch]);
+
 export function checkAnswer(given: string, expected: string): Verdict {
-  const g = normalizeAnswer(given);
+  const g = fold(normalizeAnswer(given));
   if (!g) return "wrong";
-  const vs = answerVariants(expected);
+  const vs = answerVariants(expected).map(fold);
   if (vs.includes(g)) return "right";
   return vs.some((v) => typosAllowed(v) > 0 && editDistance(g, v, typosAllowed(v)) <= typosAllowed(v)) ? "close" : "wrong";
 }
