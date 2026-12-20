@@ -5,7 +5,8 @@ import { api, ApiError } from "../lib/api";
 import { useAccount } from "../lib/account";
 import { langCode } from "../lib/enrich";
 import { db } from "../lib/db";
-import { useUi } from "../lib/ui";
+import { plural, useUi } from "../lib/ui";
+import { TopicPick, useTopicPick } from "./TopicPick";
 import { Sheet } from "./Sheet";
 import { Quiz, TypedQuiz, type ChoiceQuestion, type TypedQuestion } from "./Quiz";
 
@@ -21,7 +22,7 @@ type Run = { kind: "choice"; questions: ChoiceQuestion[] } | { kind: "type"; ite
 
 export function TestSheet({ open, decks, defaultDeckId, onClose, onLogin }: Props) {
   return (
-    <Sheet open={open} title="Тест по теме" onClose={onClose}>
+    <Sheet open={open} title="Тест" onClose={onClose}>
       {open && <TestForm decks={decks} defaultDeckId={defaultDeckId} onLogin={onLogin} />}
     </Sheet>
   );
@@ -36,7 +37,9 @@ export function TestForm({ decks = [], defaultDeckId, given, onLogin, onResult }
 }) {
   const { prefs } = useUi();
   const { server, user } = useAccount();
-  const [deckId, setDeckId] = useState(defaultDeckId ?? decks[0]?.id ?? "");
+  // one topic or several: their cards are mixed into one test
+  const [deckIds, setDeckIds] = useTopicPick(decks, defaultDeckId);
+  const idsKey = deckIds.join(",");
   const [count, setCount] = useState(10);
   const [format, setFormat] = useState<"choice" | "type">("choice");
   const [source, setSource] = useState<"deck" | "ai">("deck");
@@ -45,8 +48,8 @@ export function TestForm({ decks = [], defaultDeckId, given, onLogin, onResult }
   const [run, setRun] = useState<Run | null>(null);
 
   const stored = useLiveQuery(
-    () => (deckId && !given ? db.cards.where("deckId").equals(deckId).filter((c) => !c.deleted && !!c.translation?.trim()).toArray() : []),
-    [deckId, !given],
+    () => (deckIds.length && !given ? db.cards.where("deckId").anyOf(deckIds).filter((c) => !c.deleted && !!c.translation?.trim()).toArray() : []),
+    [idsKey, !given],
   );
   // course cards come in the chosen language
   const cards: TestCard[] = (given ? given.filter((c) => !!c.translation?.trim()) : (stored ?? [])).map((c) => inLang(c, prefs.courseLang));
@@ -98,16 +101,7 @@ export function TestForm({ decks = [], defaultDeckId, given, onLogin, onResult }
 
   return (
     <>
-      {!given && (
-        <div className="field">
-          <label htmlFor="t-deck">Тема</label>
-          <select id="t-deck" value={deckId} onChange={(e) => setDeckId(e.target.value)}>
-            {decks.map((d) => (
-              <option key={d.id} value={d.id}>{d.name}</option>
-            ))}
-          </select>
-        </div>
-      )}
+      {!given && <TopicPick decks={decks} value={deckIds} onChange={setDeckIds} note={`${cards.length} ${plural(cards.length, "карточка", "карточки", "карточек")} с ответом`} />}
       <div className="field">
         <span className="label">Как отвечать</span>
         <div className="seg" role="group" aria-label="Как отвечать" style={{ ["--n" as string]: 2 }}>

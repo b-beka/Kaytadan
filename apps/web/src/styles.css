@@ -439,6 +439,13 @@ details.more[open] summary::after { transform: rotate(45deg); }
 .pick-list .check-row input { width: 18px; min-height: 0; height: 18px; padding: 0; }
 .pick-list .check-row + .check-row { border-top: 1px solid var(--line); }
 .pick-list .check-row span { min-width: 0; overflow-wrap: anywhere; }
+.pick-list .check-row.in-group { padding-left: 36px; }
+.pick-list .check-row.group b { font-weight: 600; }
+.pick-sum { width: 100%; min-height: 44px; padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--card); display: flex; align-items: center; gap: 8px; text-align: left; cursor: pointer; }
+.pick-sum span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-sum svg { flex: none; color: var(--muted); transition: transform .15s; }
+.pick-sum[aria-expanded="true"] svg { transform: rotate(180deg); }
+.pick-sum:focus-visible { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px var(--accent-soft); }
 .link-btn:disabled { opacity: .4; cursor: default; }
 .sv { position: relative; aspect-ratio: 1.6; border-radius: 6px; cursor: crosshair; touch-action: none; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), hsl(var(--h, 0) 100% 50%); }
 .thumb { position: absolute; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); transform: translate(-50%, -50%); pointer-events: none; }

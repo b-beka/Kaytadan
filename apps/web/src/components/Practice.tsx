@@ -7,6 +7,7 @@ import {
 import { db } from "../lib/db";
 import { useMeaningCheck, type Meaning } from "../lib/meaning";
 import { isLong, playWord, plural, useUi } from "../lib/ui";
+import { TopicPick, useTopicPick } from "./TopicPick";
 import { Sheet } from "./Sheet";
 import { IconSpeak } from "./Icons";
 
@@ -50,22 +51,30 @@ function Menu({ decks, defaultDeckId, startMode, onStart, onTest }: {
 }) {
   const { prefs } = useUi();
   const live = decks.filter((d) => !d.deleted && !d.archived);
-  const [deckId, setDeckId] = useState(defaultDeckId && live.some((d) => d.id === defaultDeckId) ? defaultDeckId : live[0]?.id ?? "");
+  // several topics at once: their cards are mixed together
+  const [deckIds, setDeckIds] = useTopicPick(live, defaultDeckId, !!startMode);
   const [count, setCount] = useState<number>(() => Number(localStorage.getItem("kaytadan-practice-count") ?? 20));
-  const deck = live.find((d) => d.id === deckId);
+  const chosen = live.filter((d) => deckIds.includes(d.id));
+  const idsKey = deckIds.join(",");
   const cards = useLiveQuery(
-    () => (deckId ? db.cards.where("deckId").equals(deckId).filter((c) => !c.deleted && !!c.word.trim() && !!c.translation?.trim()).toArray() : []),
-    [deckId],
+    () => (deckIds.length ? db.cards.where("deckId").anyOf(deckIds).filter((c) => !c.deleted && !!c.word.trim() && !!c.translation?.trim()).toArray() : []),
+    [idsKey],
   );
-  const items: PracticeItem[] = useMemo(
-    () => (cards ?? []).map((c) => ({ id: c.id, q: c.word.trim(), a: c.translation!.trim(), example: c.example, audioUrl: c.audioUrl, wrong: wrongList(c.wrong) })),
-    [cards],
-  );
-  const subject = deck?.kind === "subject";
-  const lang = deck?.lang || prefs.speechLang;
+  const items: PracticeItem[] = useMemo(() => {
+    const langOf = new Map(chosen.map((d) => [d.id, d.lang || prefs.speechLang]));
+    return (cards ?? []).map((c) => ({ id: c.id, q: c.word.trim(), a: c.translation!.trim(), example: c.example, audioUrl: c.audioUrl, wrong: wrongList(c.wrong), lang: langOf.get(c.deckId) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cards, idsKey]);
+  // dictation and word building are for language topics only
+  const subjectIds = new Set(chosen.filter((d) => d.kind === "subject").map((d) => d.id));
+  const wordIds = new Set((cards ?? []).filter((c) => !subjectIds.has(c.deckId)).map((c) => c.id));
+  const subject = chosen.length > 0 && subjectIds.size === chosen.length;
+  const lang = chosen[0]?.lang || prefs.speechLang;
 
   const start = (mode: Mode) => {
-    let pool = mode === "build" ? items.filter((i) => buildable(i.q)) : items;
+    const words = MODES.find((m) => m.id === mode)?.words;
+    let pool = words ? items.filter((i) => wordIds.has(i.id)) : items;
+    if (mode === "build") pool = pool.filter((i) => buildable(i.q));
     pool = shuffle(pool);
     if (count) pool = pool.slice(0, count);
     onStart({ mode, items: pool, lang });
@@ -81,15 +90,12 @@ function Menu({ decks, defaultDeckId, startMode, onStart, onTest }: {
 
   return (
     <div style={{ display: "grid", gap: 14 }}>
-      <div className="field">
-        <label htmlFor="pr-deck">Тема</label>
-        <select id="pr-deck" value={deckId} onChange={(e) => setDeckId(e.target.value)}>
-          {live.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-        </select>
-        <span className="note">
-          {items.length} {plural(items.length, "карточка", "карточки", "карточек")} с ответом. Тренировки не меняют расписание повторений.
-        </span>
-      </div>
+      <TopicPick
+        decks={live}
+        value={deckIds}
+        onChange={setDeckIds}
+        note={`${items.length} ${plural(items.length, "карточка", "карточки", "карточек")} с ответом. Тренировки не меняют расписание повторений.`}
+      />
       <div className="field">
         <label>Сколько карточек за раз</label>
         <div className="seg" role="group" aria-label="Сколько карточек" style={{ ["--n" as string]: 3 }}>
@@ -102,7 +108,7 @@ function Menu({ decks, defaultDeckId, startMode, onStart, onTest }: {
       </div>
       <div className="list modes">
         {MODES.map((m) => {
-          const off = items.length < 2 || (m.words && subject) || (m.id === "build" && !items.some((i) => buildable(i.q)));
+          const off = items.length < 2 || (m.words && subject) || (m.id === "build" && !items.some((i) => wordIds.has(i.id) && buildable(i.q)));
           return (
             <button className="item mode-row" key={m.id} disabled={off} onClick={() => start(m.id)}>
               <b>{m.title}</b>
