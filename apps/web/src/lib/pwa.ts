@@ -50,6 +50,11 @@ export function initPwa() {
     emit();
   });
   if (!("serviceWorker" in navigator) || !import.meta.env.PROD) return;
+  // the app has just been opened and nothing is started yet: a new version can be switched on without asking
+  let idle = true;
+  const busy = () => (idle = false);
+  for (const e of ["pointerdown", "keydown"]) window.addEventListener(e, busy, { once: true, capture: true });
+  setTimeout(busy, 15_000);
   window.addEventListener("load", async () => {
     try {
       const reg = await navigator.serviceWorker.register("/sw.js");
@@ -59,7 +64,8 @@ export function initPwa() {
           // a new version is installed while an older one controls the page
           if (w.state === "installed" && navigator.serviceWorker.controller) {
             waitingWorker = w;
-            emit();
+            if (idle) applyUpdate();
+            else emit();
           }
         };
         check();
