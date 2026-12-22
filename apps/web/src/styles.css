@@ -548,6 +548,16 @@ tr:last-child td { border-bottom: 0; }
 .quiz-score b { font: 600 44px/1 var(--f-display); }
 .quiz-score span { color: var(--muted); font-size: 13.5px; }
 .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.quiz-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
+/* a test on its own page: larger question, roomier options */
+.test-page { display: grid; gap: 16px; align-content: start; max-width: 640px; margin: 0 auto; }
+.test-page .page-head { margin-bottom: 0; }
+.test-page .topic-go { margin-bottom: 0; }
+.test-page > .btn.primary { min-height: 50px; }
+:is(.test-page, .choice-card) .quiz-q { font-size: 20px; line-height: 1.35; margin: 4px 0; overflow-wrap: anywhere; }
+:is(.test-page, .choice-card) .quiz-opt { padding: 14px 16px; min-height: 54px; font-size: 15.5px; }
+.choice-card { flex: 1; min-height: 300px; overflow-y: auto; display: grid; gap: 14px; align-content: start; }
+.choice-card > .btn { min-height: 50px; }
 
 /* ===== Laptop and desktop: side menu, wider content, dialogs in the middle ===== */
 @media (min-width: 960px) {

@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { checkAnswer, shuffle, type Verdict } from "@kaytadan/core";
+import type { TestRun } from "../lib/testRun";
+import { useUi } from "../lib/ui";
 import { useMeaningCheck, type Meaning } from "../lib/meaning";
 import { testAnswer } from "../lib/weak";
 
 /** `id`: the card the question was made from; its mistakes are shown in "Слабые места" */
-export interface ChoiceQuestion { id?: string; q: string; options: string[]; answer: number; explain?: string }
-export interface TypedQuestion { id?: string; q: string; a: string; explain?: string }
+/** `own`: a real test question with its own options; answering it counts as studying */
+export interface ChoiceQuestion { id?: string; q: string; options: string[]; answer: number; explain?: string; own?: boolean }
+export interface TypedQuestion { id?: string; q: string; a: string; explain?: string; own?: boolean }
 interface Miss<T = unknown> { q: string; right: string; given: string; from: T }
 
 /** Percent of right answers and a mark on the 5-point scale: 90%+ → 5, 75%+ → 4, 50%+ → 3, otherwise 2. */
@@ -48,19 +51,60 @@ function Score({ right, total, misses, saved, onNew, onRestart, onMissed, newLab
   );
 }
 
+/** One question with its options; keys 1–9 choose, after that Enter presses the focused "next" button. */
+export function Question({ q, options, answer, chosen, onChoose }: { q: string; options: string[]; answer: number; chosen: number | null; onChoose: (k: number) => void }) {
+  useEffect(() => {
+    if (chosen !== null) return;
+    const on = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest?.("input, textarea, select") || document.querySelector(".sheet.open:not(:has(.quiz-opts))")) return;
+      const k = Number(e.key) - 1;
+      if (k >= 0 && k < options.length) onChoose(k);
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  });
+  return (
+    <>
+      <p className="quiz-q">{q}</p>
+      <div className="quiz-opts">
+        {options.map((o, k) => {
+          const state = chosen === null ? "" : k === answer ? "right" : k === chosen ? "wrong" : "";
+          return (
+            <button key={k} className={`quiz-opt ${state}`} disabled={chosen !== null} onClick={() => onChoose(k)}>
+              {state && <span className="mark">{state === "wrong" ? "ваш ответ" : "верно"}</span>}
+              {o}
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 /** Multiple choice; questions and their options are shuffled on every run. */
-export function Quiz({ questions, onNew, newLabel = "Другой тест", onResult }: {
+export function Quiz({ questions, start, onNew, newLabel = "Другой тест", onResult, onProgress }: {
   questions: ChoiceQuestion[]; onNew: () => void; newLabel?: string; /** the whole test was taken (not the repeat of mistakes) */ onResult?: (right: number, total: number) => void;
+  /** continue a test that was left unfinished */
+  start?: TestRun;
+  /** the test on its own page: where it is now, so it can be continued later; null when it is over */
+  onProgress?: (run: TestRun | null) => void;
 }) {
+  const { prefs } = useUi();
   const mix = (list: ChoiceQuestion[]) =>
     shuffle(list).map((q) => {
       const order = shuffle(q.options.map((_, k) => k));
       return { ...q, options: order.map((k) => q.options[k]), answer: order.indexOf(q.answer) };
     });
-  const [order, setOrder] = useState(() => mix(questions));
-  const [i, setI] = useState(0);
+  const missOf = (from: ChoiceQuestion, given: string) => ({ q: from.q, right: from.options[from.answer], given, from });
+  const [order, setOrder] = useState(() => start?.order ?? mix(questions));
+  const [i, setI] = useState(start?.i ?? 0);
   const [chosen, setChosen] = useState<number | null>(null);
-  const [misses, setMisses] = useState<Miss<ChoiceQuestion>[]>([]);
+  const [misses, setMisses] = useState<Miss<ChoiceQuestion>[]>(() => (start?.misses ?? []).filter(([k]) => start?.order[k]).map(([k, given]) => missOf(start!.order[k], given)));
+  const over = i >= order.length;
+  useEffect(() => {
+    if (over) onProgress?.(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [over]);
 
   const restart = (list = questions) => {
     setOrder(mix(list));
@@ -68,13 +112,22 @@ export function Quiz({ questions, onNew, newLabel = "Другой тест", onR
     setChosen(null);
     setMisses([]);
   };
-  if (i >= order.length) return <Score right={order.length - misses.length} total={order.length} misses={misses} saved={misses.some((m) => m.from.id)} onNew={onNew} onRestart={() => restart()} onMissed={() => restart(misses.map((m) => m.from))} newLabel={newLabel} />;
+  if (over) return <Score right={order.length - misses.length} total={order.length} misses={misses} saved={misses.some((m) => m.from.id)} onNew={onNew} onRestart={() => restart()} onMissed={() => restart(misses.map((m) => m.from))} newLabel={newLabel} />;
 
   const q = order[i];
   const answer = (k: number) => {
+    const all = k === q.answer ? misses : [...misses, missOf(q, q.options[k])];
     setChosen(k);
-    testAnswer(q.id, k === q.answer);
-    if (k !== q.answer) setMisses((m) => [...m, { q: q.q, right: q.options[q.answer], given: q.options[k], from: q }]);
+    setMisses(all);
+    testAnswer(q.id, k === q.answer, q.own ? prefs.algorithm : undefined);
+    // the repeat of mistakes is short and isn't kept
+    if (order.length === questions.length) onProgress?.({ order, i: i + 1, misses: all.map((m) => [order.indexOf(m.from), m.given]) });
+  };
+  const answered = i + (chosen === null ? 0 : 1);
+  const finish = () => {
+    setOrder(order.slice(0, answered));
+    setI(answered);
+    setChosen(null);
   };
   const next = () => {
     if (i === order.length - 1 && order.length === questions.length) onResult?.(order.length - misses.length, order.length);
@@ -87,23 +140,19 @@ export function Quiz({ questions, onNew, newLabel = "Другой тест", onR
         <span>Вопрос {i + 1} из {order.length}</span>
         <span>Ошибок: {misses.length}</span>
       </div>
-      <p className="quiz-q">{q.q}</p>
-      <div className="quiz-opts">
-        {q.options.map((o, k) => {
-          const state = chosen === null ? "" : k === q.answer ? "right" : k === chosen ? "wrong" : "";
-          return (
-            <button key={k} className={`quiz-opt ${state}`} disabled={chosen !== null} onClick={() => answer(k)}>
-              {state && <span className="mark">{state === "right" ? "верно" : "ваш ответ"}</span>}
-              {o}
-            </button>
-          );
-        })}
-      </div>
+      {onProgress && <div className="progress"><i style={{ width: `${(answered / order.length) * 100}%` }} /></div>}
+      <Question q={q.q} options={q.options} answer={q.answer} chosen={chosen} onChoose={answer} />
       {chosen !== null && (
         <>
           {q.explain && <p className="note">{q.explain}</p>}
-          <button className="btn primary" onClick={next}>{i === order.length - 1 ? "Результат" : "Дальше"}</button>
+          <button className="btn primary" autoFocus onClick={next}>{i === order.length - 1 ? "Результат" : "Дальше"}</button>
         </>
+      )}
+      {onProgress && (
+        <div className="quiz-foot">
+          <button className="link-btn" onClick={onNew}>{newLabel}</button>
+          {answered > 0 && answered < order.length && <button className="link-btn" onClick={finish}>Завершить и показать результат</button>}
+        </div>
       )}
     </>
   );
@@ -115,6 +164,7 @@ const VERDICT: Record<Verdict, [string, string]> = { right: ["Верно", "good
 export function TypedQuiz({ items, onNew, newLabel = "Другой тест", onResult }: {
   items: TypedQuestion[]; onNew: () => void; newLabel?: string; onResult?: (right: number, total: number) => void;
 }) {
+  const { prefs } = useUi();
   const [order, setOrder] = useState(() => shuffle(items));
   const [i, setI] = useState(0);
   const [given, setGiven] = useState("");
@@ -161,7 +211,7 @@ export function TypedQuiz({ items, onNew, newLabel = "Другой тест", on
       if (m?.ok) v = "right";
     }
     setVerdict(v);
-    testAnswer(q.id, v !== "wrong");
+    testAnswer(q.id, v !== "wrong", q.own ? prefs.algorithm : undefined);
     if (v === "wrong") setMisses((m) => [...m, { q: q.q, right: q.a, given: given.trim(), from: q }]);
   };
   return (

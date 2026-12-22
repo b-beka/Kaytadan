@@ -8,7 +8,8 @@ import { useAccount } from "../lib/account";
 import { plural, useUi } from "../lib/ui";
 import { copyRoomDeck, shareable, updateCopy, type SharedCard } from "../lib/roomDecks";
 import { AccessSheet, AudiencePicker, audienceReady, audienceText, type Audience, type Person } from "../components/AccessSheet";
-import { TestForm, type TestCard } from "../components/TestSheet";
+import { TestForm, type TestCard } from "./TestPage";
+import { SubHead } from "../components/SubHead";
 import { Sheet } from "../components/Sheet";
 import { IconBack } from "../components/Icons";
 
@@ -251,6 +252,12 @@ function SharedDeck({ room, deckId, onBack, onStudy }: { room: RoomLite; deckId:
   const done = deck.proposals.filter((p) => p.status !== "open").slice(0, 10);
   const q = filter.trim().toLowerCase();
   const cards = q ? deck.cards.filter((c) => `${c.word} ${c.translation ?? ""}`.toLowerCase().includes(q)) : deck.cards;
+  if (testing) return (
+    <div className="test-page">
+      <SubHead title="Тест" note={deck.name} onBack={() => setTesting(false)} />
+      <TestForm given={testCards} onLogin={() => setTesting(false)} onResult={saveResult} />
+    </div>
+  );
   const canRemove = deck.addedById === user?.id || room.manage;
   const outdated = copy && copy.source!.rev < deck.rev;
 
@@ -349,9 +356,6 @@ function SharedDeck({ room, deckId, onBack, onStudy }: { room: RoomLite; deckId:
         </button>
       )}
 
-      <Sheet open={testing} title={`Тест: ${deck.name}`} onClose={() => setTesting(false)}>
-        {testing && <TestForm given={testCards} onLogin={() => setTesting(false)} onResult={saveResult} />}
-      </Sheet>
       <AccessSheet open={access} roomId={room.id} decks={[deck]} people={room.members} start={[deck.id]} onClose={() => setAccess(false)} onSaved={load} />
       <CardSheet
         card={edit}

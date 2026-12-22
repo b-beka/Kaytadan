@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { daysLeft, inLang, tickets, type Card, type Deck } from "@kaytadan/core";
+import { daysLeft, inLang, isTestTopic, tickets, type Card, type Deck } from "@kaytadan/core";
 import { db, updateDeck } from "../lib/db";
 import { useDocs } from "../lib/docs";
 import { usePlan } from "../lib/plan";
+import { readRun } from "../lib/testRun";
 import { useWeak } from "../lib/weak";
 import { plural, useUi } from "../lib/ui";
 import { IconMore, IconPlus, IconSearch } from "../components/Icons";
@@ -56,6 +57,10 @@ export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEd
   const known = load.total ? Math.round((load.known / load.total) * 100) : 0;
   const course = tickets(cards);
   const coursePassed = course.filter((t) => t.cards.every((c) => c.state !== "new")).length;
+  // questions with their own options are learned by testing, so the test comes first there
+  const test = !course.length && isTestTopic(cards);
+  const met = cards.filter((c) => c.state !== "new").length;
+  const run = test ? readRun([deckId]) : null;
   const testable = cards.filter((c) => c.translation?.trim()).length >= 2;
 
   const addBtn = <button className="link-btn add" onClick={onAdd}><IconPlus width={14} height={14} />Добавить</button>;
@@ -89,7 +94,7 @@ export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEd
     <>
       <SubHead
         title={deck.name}
-        note={load.total ? `${load.total} ${plural(load.total, "карточка", "карточки", "карточек")} · выучено ${known}%` : docs.length ? "Карточек пока нет" : "Пока пусто"}
+        note={test ? `${load.total} ${plural(load.total, "вопрос", "вопроса", "вопросов")} · отвечено ${met}` : load.total ? `${load.total} ${plural(load.total, "карточка", "карточки", "карточек")} · выучено ${known}%` : docs.length ? "Карточек пока нет" : "Пока пусто"}
         onBack={onBack}
       >
         <button className="icon-btn" onClick={() => onEditTopic(deck)} aria-label="Изменить или удалить тему" title="Изменить или удалить тему">
@@ -114,13 +119,25 @@ export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEd
               <small className="num">пройдено {coursePassed} из {course.length} · объяснения, разборы, задачи</small>
             </button>
           )}
-          {!deck.archived && (
+          {!deck.archived && test && (
+            <>
+              <button className="btn primary topic-go" onClick={onTest}>
+                {run && run.i < run.order.length ? "Продолжить тест" : "Пройти тест"}
+                <small className="num">{run && run.i < run.order.length ? `вопрос ${run.i + 1} из ${run.order.length}` : "с оценкой и разбором ошибок"}</small>
+              </button>
+              <div className="btn-row">
+                <button className="btn" onClick={onStudy}>По плану<small className="num">{load.due ? loadText(load) : "на сегодня всё сделано"}</small></button>
+                <button className="btn" onClick={onPractice}>Тренировки<small>выбывание, пары, диктант</small></button>
+              </div>
+            </>
+          )}
+          {!deck.archived && !test && (
             <button className={`btn ${course.length ? "" : "primary"} topic-go`} onClick={onStudy}>
               {load.due ? "Учить" : "Открыть карточки"}
               <small className="num">{load.due ? loadText(load) : "на сегодня всё сделано"}</small>
             </button>
           )}
-          {!deck.archived && testable && (
+          {!deck.archived && !test && testable && (
             <div className="btn-row">
               <button className="btn" onClick={onTest}>Тест</button>
               <button className="btn" onClick={onPractice}>Тренировки</button>
@@ -148,13 +165,13 @@ export function Topic({ deckId, onBack, onStudy, onTest, onPractice, onAdd, onEd
           )}
           {materials}
           <div className="list-head">
-            <span className="label">Карточки</span>
+            <span className="label">{test ? "Вопросы" : "Карточки"}</span>
             {!docs.length && addBtn}
           </div>
           {cards.length > 8 && (
             <label className="search">
               <IconSearch />
-              <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setShown(PAGE); }} placeholder="Поиск по карточкам" aria-label="Поиск по карточкам" />
+              <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setShown(PAGE); }} placeholder={test ? "Поиск по вопросам" : "Поиск по карточкам"} aria-label={test ? "Поиск по вопросам" : "Поиск по карточкам"} />
             </label>
           )}
           <div className="list">

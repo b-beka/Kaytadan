@@ -1,6 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { addDays, startOfDay, touchCard, weakCards, wrongList, type Card, type Deck, type PracticeItem, type WeakCard } from "@kaytadan/core";
-import { db } from "./db";
+import { addDays, startOfDay, touchCard, weakCards, wrongList, type Algorithm, type Card, type Deck, type PracticeItem, type WeakCard } from "@kaytadan/core";
+import { answer, db } from "./db";
 import { stamp } from "./clock";
 import { plural } from "./ui";
 
@@ -29,9 +29,17 @@ export function practiceItems(cards: Card[], decks: Deck[]): PracticeItem[] {
     .map((c) => ({ id: c.id, q: c.word.trim(), a: c.translation!.trim(), example: c.example, audioUrl: c.audioUrl, wrong: wrongList(c.wrong), lang: lang.get(c.deckId) }));
 }
 
-/** Remembers a wrong answer given in a test; a right one clears it. The schedule does not change. */
-export async function testAnswer(cardId: string | undefined, ok: boolean) {
+/**
+ * Remembers a wrong answer given in a test; a right one clears it. The schedule does not change,
+ * except for real test questions (`learn`): testing is how they are learned, so a new or due one counts as studied.
+ */
+export async function testAnswer(cardId: string | undefined, ok: boolean, learn?: Algorithm) {
   if (!cardId) return; // a test that is not saved as cards yet
+  if (learn) {
+    const c = await db.cards.get(cardId);
+    // known at the very first showing: no need to repeat it in ten minutes
+    if (c && !c.deleted && (c.state === "new" || c.due <= Date.now())) await answer(c, !ok ? 0 : c.state === "new" ? 3 : 2, learn);
+  }
   await db.transaction("rw", db.cards, async () => {
     const c = await db.cards.get(cardId);
     if (!c || (ok && !c.missAt)) return;

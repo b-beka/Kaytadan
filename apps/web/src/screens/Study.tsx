@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { cardSentences, formatInterval, groupSynonyms, inLang, translated, mixedQueue, pickSession, preview, shuffle, shuffleQueue, startOfDay, type Card, type Deck, type Grade } from "@kaytadan/core";
+import { cardSentences, formatInterval, groupSynonyms, inLang, translated, mixedQueue, pickSession, preview, shuffle, shuffleQueue, startOfDay, wrongList, type Card, type Deck, type Grade } from "@kaytadan/core";
 import { answer, db, undoAnswer, type AnswerUndo } from "../lib/db";
 import { decksInScope, grouped, groupScope, scopeGroup } from "../lib/groups";
 import { isLong, playWord, plural, useUi } from "../lib/ui";
 import { IconBack, IconChevronDown, IconEdit, IconSettings, IconSpeak, IconUndo } from "../components/Icons";
 import { SessionSheet } from "../components/SessionSheet";
 import { Sheet } from "../components/Sheet";
+import { ChoiceCard } from "./ChoiceCard";
 import { TypeCard, typePair } from "./TypeCard";
 import { mediaUrl } from "../lib/media";
 import { useUsage } from "../lib/usage";
@@ -36,7 +37,10 @@ const STATE_LABEL = { new: "Новое слово", learn: "Изучается",
 const SUBJECT_LABEL = { new: "Новая карточка", learn: "Изучается", rev: "Повторение" } as const;
 const HINT_KEY = "kaytadan-hint";
 const MODE_KEY = "kaytadan-mode";
-type Mode = "cards" | "type";
+/** how questions with their own options are answered: as a test unless chosen otherwise */
+const TEST_MODE_KEY = "kaytadan-test-mode";
+type Mode = "test" | "cards" | "type";
+const MODES: [Mode, string][] = [["test", "Тест"], ["cards", "Карточки"], ["type", "Письменно"]];
 
 interface Props {
   /** a topic's id, or "all": one session over every topic */
@@ -70,10 +74,18 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
       return "cards";
     }
   });
-  const setMode = (m: Mode) => {
-    setModeState(m);
+  const [testMode, setTestMode] = useState<Mode>(() => {
     try {
-      localStorage.setItem(MODE_KEY, m);
+      const v = localStorage.getItem(TEST_MODE_KEY);
+      return v === "cards" || v === "type" ? v : "test";
+    } catch {
+      return "test";
+    }
+  });
+  const setMode = (m: Mode) => {
+    (options ? setTestMode : setModeState)(m);
+    try {
+      localStorage.setItem(options ? TEST_MODE_KEY : MODE_KEY, m);
     } catch {
       /* ignore */
     }
@@ -166,7 +178,9 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
   // in a mixed session the card says which topic it is from
   const stateLabel = current ? `${pass ? "Повтор" : labels[current.state]}${inScope.length > 1 ? ` · ${deck.name}` : ""}` : "";
   // a card without an answer cannot be checked: it is shown as a normal flash card
-  const typing = mode === "type" && !!current && !!typePair(current, prefs.reverse).expect;
+  const options = !!current?.translation?.trim() && wrongList(current.wrong).length > 0;
+  const way = options ? testMode : mode;
+  const typing = way === "type" && !!current && !!typePair(current, prefs.reverse).expect;
 
   const undo = async (u?: AnswerUndo) => {
     if (pass) {
@@ -274,12 +288,23 @@ export function Study({ scope, decks, onScope, onBack, onEdit, onAdd, onPractice
       <div className="progress" role="progressbar" aria-label="Прогресс за сегодня" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
         <i style={{ width: `${progress * 100}%` }} />
       </div>
-      <div className="seg study-mode" role="group" aria-label="Как отвечать" style={{ ["--n" as string]: 2 }}>
-        <button aria-pressed={mode === "cards"} onClick={() => setMode("cards")}>Карточки</button>
-        <button aria-pressed={mode === "type"} onClick={() => setMode("type")}>Письменно</button>
+      <div className="seg study-mode" role="group" aria-label="Как отвечать" style={{ ["--n" as string]: options ? 3 : 2 }}>
+        {MODES.filter(([m]) => m !== "test" || options).map(([m, name]) => (
+          <button key={m} aria-pressed={way === m} onClick={() => setMode(m)}>{name}</button>
+        ))}
       </div>
 
-      {current && typing ? (
+      {current && way === "test" ? (
+        <ChoiceCard
+          key={pass ? `${current.id}:p${passTurn}` : current.id + ":" + current.reps}
+          card={shown!}
+          free={!!pass}
+          stateLabel={stateLabel}
+          onAnswer={(g) => onAnswer(current, g)}
+          onEdit={() => onEdit(current)}
+          onSource={() => onSource(current)}
+        />
+      ) : current && typing ? (
         <TypeCard
           key={pass ? `${current.id}:p${passTurn}` : current.id + ":" + current.reps}
           card={shown!}

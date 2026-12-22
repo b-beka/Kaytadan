@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanWrong, editCard, makeCard } from "./cards.ts";
 import { mergeCard } from "./sync.ts";
-import { parseTest, rowsToTest, wrongList } from "./testimport.ts";
+import { isTestTopic, parseTest, rowsToTest, wrongList } from "./testimport.ts";
 
 describe("ready-made tests", () => {
   it("reads <question>/<variant>: the first variant is right", () => {
@@ -99,5 +99,16 @@ C) 7
     const other = editCard(c, { word: "Символ золота", translation: "Au (aurum)" }, 4);
     const m = mergeCard(e2, other);
     expect([m.wrong, m.translation]).toEqual(["Cu", "Au (aurum)"]);
+  });
+});
+
+describe("isTestTopic", () => {
+  const q = { translation: "a", wrong: "b\nc" }, plain = { translation: "a" };
+  it("is a topic where nearly every answered card has its own options", () => {
+    expect(isTestTopic([q, q, q, q, plain])).toBe(true);
+    expect(isTestTopic([q, q, { wrong: "b" }, { ...plain, deleted: true }])).toBe(true);
+    expect(isTestTopic([q, q, plain, plain])).toBe(false);
+    expect(isTestTopic([q])).toBe(false);
+    expect(isTestTopic([])).toBe(false);
   });
 });

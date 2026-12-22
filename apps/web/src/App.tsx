@@ -9,6 +9,7 @@ import { Topics } from "./screens/Topics";
 import { Topic } from "./screens/Topic";
 import { Course } from "./screens/Course";
 import { Weak } from "./screens/Weak";
+import { TestPage } from "./screens/TestPage";
 import { DocPage } from "./screens/DocPage";
 import { Together, TOGETHER_KEY } from "./screens/Together";
 import { Me, type MePage } from "./screens/Me";
@@ -21,7 +22,6 @@ import { scopeDeck } from "./lib/groups";
 import { SourceSheet } from "./components/Source";
 import { AuthSheet, type AuthRequest } from "./components/AuthSheet";
 import { EnrichSheet } from "./components/EnrichSheet";
-import { TestSheet } from "./components/TestSheet";
 import { applyUpdate, onPwaChange, updateReady } from "./lib/pwa";
 import { useAccount } from "./lib/account";
 import { api, ApiError } from "./lib/api";
@@ -31,7 +31,7 @@ import { IconCards, IconDecks, IconPeople, IconPlus, IconUser } from "./componen
 
 type Tab = "today" | "topics" | "together" | "me";
 /** What is on the screen: a section, and inside it maybe a topic, its material (at a paragraph) or weak spots, a study session or a settings page. */
-interface View { tab: Tab; topic?: string; doc?: string; at?: { part: number; par: number }; weak?: true; study?: string; page?: MePage; course?: true; ticket?: number }
+interface View { tab: Tab; topic?: string; doc?: string; at?: { part: number; par: number }; weak?: true; study?: string; page?: MePage; course?: true; ticket?: number; test?: true }
 /** Old names still come from installed shortcuts and reminders. */
 const TAB_OF: Record<string, Tab> = { study: "today", decks: "topics", stats: "together", today: "today", topics: "topics", together: "together", me: "me" };
 
@@ -62,7 +62,7 @@ export function App() {
   const openPage = (v: View) => show(v, "push");
   const back = () => {
     if (history.state?.depth > 0) history.back();
-    else show((view.study || view.doc || view.weak || view.course) && view.topic ? { tab: "topics", topic: view.topic } : { tab: view.tab }, "replace");
+    else show((view.study || view.doc || view.weak || view.course || view.test) && view.topic ? { tab: "topics", topic: view.topic } : { tab: view.tab }, "replace");
   };
   useEffect(() => {
     const on = (e: PopStateEvent) => {
@@ -93,7 +93,6 @@ export function App() {
   const [examDeck, setExamDeck] = useState<Deck | null>(null);
   const [auth, setAuth] = useState<AuthRequest | null>(null);
   const [enrichOpen, setEnrichOpen] = useState(false);
-  const [testOpen, setTestOpen] = useState(false);
   const [practice, setPractice] = useState<{ mode: Mode | null; items?: PracticeItem[] } | null>(null);
 
   // Links from the admin: #invite=CODE opens registration, #reset=TOKEN opens the new-password form.
@@ -211,6 +210,7 @@ export function App() {
     setWordSheet(null);
     openPage({ tab: "topics", topic, doc, ...(at ? { at: { part: at.part, par: at.par } } : {}) });
   };
+  const openTest = () => openPage({ ...view, test: true });
   const login = () => setAuth({ mode: "login" });
 
   const tabs: [Tab, string, typeof IconCards][] = [["today", "Сегодня", IconCards], ["topics", "Темы", IconDecks]];
@@ -224,8 +224,10 @@ export function App() {
 
   return (
     <div className="shell">
-      <main className="screen" key={`${tab}:${view.topic ?? ""}:${view.doc ?? ""}:${view.weak ? "weak" : ""}:${view.study ? "study" : ""}:${view.page ?? ""}:${view.course ? "course" : ""}`}>
-        {view.study ? (
+      <main className="screen" key={`${tab}:${view.topic ?? ""}:${view.doc ?? ""}:${view.weak ? "weak" : ""}:${view.study ? "study" : ""}:${view.page ?? ""}:${view.course ? "course" : ""}:${view.test ? "test" : ""}`}>
+        {view.test ? (
+          allDecks && <TestPage decks={decks} defaultDeckId={current?.id} topicId={view.topic} onBack={back} onLogin={login} />
+        ) : view.study ? (
           allDecks && (
             <Study
               scope={view.study}
@@ -244,7 +246,7 @@ export function App() {
             onTopic={openTopic}
             onAdd={() => setAdd({})}
             onTopics={() => go("topics")}
-            onTest={() => setTestOpen(true)}
+            onTest={openTest}
             onPractice={(items) => setPractice({ mode: null, items })}
             onStats={() => openPage({ tab: "me", page: "stats" })}
           />
@@ -278,7 +280,7 @@ export function App() {
               deckId={view.topic}
               onBack={back}
               onStudy={() => study(view.topic!)}
-              onTest={() => setTestOpen(true)}
+              onTest={openTest}
               onPractice={() => setPractice({ mode: null })}
               onAdd={() => setAdd({ topicId: view.topic })}
               onEditTopic={(deck) => setDeckSheet({ deck })}
@@ -331,8 +333,7 @@ export function App() {
       <SourceSheet card={source ?? undefined} onClose={() => setSource(null)} onOpen={(topic, ref) => openDoc(topic, ref.doc, ref)} />
       <AuthSheet request={auth} onClose={() => setAuth(null)} />
       <EnrichSheet open={enrichOpen} onClose={() => setEnrichOpen(false)} />
-      <PracticeSheet open={!!practice} decks={decks} defaultDeckId={current?.id} startMode={practice?.mode} startItems={practice?.items} onClose={() => setPractice(null)} onTest={() => { setPractice(null); setTestOpen(true); }} />
-      <TestSheet open={testOpen} decks={decks} defaultDeckId={current?.id} onClose={() => setTestOpen(false)} onLogin={() => { setTestOpen(false); login(); }} />
+      <PracticeSheet open={!!practice} decks={decks} defaultDeckId={current?.id} startMode={practice?.mode} startItems={practice?.items} onClose={() => setPractice(null)} onTest={() => { setPractice(null); openTest(); }} />
       <DeckSheet open={!!deckSheet} deck={deckSheet?.deck} onClose={() => setDeckSheet(null)} onCreated={openTopic} />
       <GroupSheet open={!!groupSheet} name={groupSheet?.name} decks={decks} onClose={() => setGroupSheet(null)} />
       <ExamSheet deck={examDeck ?? undefined} onClose={() => setExamDeck(null)} />

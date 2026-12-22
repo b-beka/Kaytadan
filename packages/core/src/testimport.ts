@@ -28,6 +28,12 @@ const key = (s: string) => one(s).toLowerCase().replace(/ё/g, "е").replace(/[.
 /** Wrong options stored on a card, one per line. */
 export const wrongList = (s?: string): string[] => (s ?? "").split("\n").map(one).filter(Boolean);
 
+/** A topic made of test questions: nearly every answered card brings its own wrong options. Such a topic is learned by testing. */
+export function isTestTopic(cards: readonly { translation?: string; wrong?: string; deleted?: boolean }[]): boolean {
+  const live = cards.filter((c) => !c.deleted && c.translation?.trim());
+  return live.length >= 2 && live.filter((c) => wrongList(c.wrong).length > 0).length >= live.length * 0.8;
+}
+
 function item(q: string, a: string, wrong: string[]): TestItem | null {
   q = one(q);
   a = one(a).replace(/[;,]$/, "");
